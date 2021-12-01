@@ -30,7 +30,7 @@ OUTDIR = arguments[3]
 #01_EM ====================================
 #__EVALUATION COMPOMENTES =================
 
-source('Scripts/FMM_component_analysis_internal_boot.R')
+source('Scripts/01_preprocessing_FMM_component_analysis_internal_boot.R')
 
 NCORES = arguments[2]
 
