@@ -5,8 +5,9 @@ library(Matrix)
 library(dplyr)
 
 #CONFIGS ==========================
-source("Scripts/generics.R")
+#source("Scripts/generics.R")
 source("/hpcnfs/data/cgb/GSECA/Scripts/config.R")
+names_to_column = function(mylist) mapply(function(x,y){ x$sampleID=y; return(x)}, mylist, names(mylist), SIMPLIFY = F)
 
 # LOADING DATASET ====================
 
