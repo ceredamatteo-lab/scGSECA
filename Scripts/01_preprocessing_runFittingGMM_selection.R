@@ -101,13 +101,13 @@ saveRDS(DF, file = paste0(OUTDIR,"/DF_allParameters_boot",nboot,"_",filename))
 #select best model based on BIC value 
 
 
-res_BIC = subset(DF, selection == T) %>% group_by(boot, sampleID)  %>% dplyr::slice_min(BIC)
+res_BIC = subset(DF, selection == T) %>% dplyr::group_by(boot, sampleID)  %>% dplyr::slice_min(BIC)
 
 res_BIC = as.data.frame(res_BIC)
 
-res_BIC = res_BIC %>% group_by(sampleID) %>% mutate(mfs_model=names(which.max(table(n_comp))))
+res_BIC = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::mutate(mfs_model=names(which.max(table(n_comp))))
 
-selection = res_BIC %>% group_by(sampleID) %>% dplyr::slice(1)
+selection = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::slice(1)
 
 saveRDS(selection, file = paste0(OUTDIR,"/ParameterSuggestions_boot",nboot,"_",filename))
 
