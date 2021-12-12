@@ -23,10 +23,6 @@ Results/%/sce.rds: Datasets/%*
 	# conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=$(REFERENCE_ROOT)/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\# uncomment to run on peralta 
 	Rscript --vanilla Scripts/test_preprocess.R $*
 
-Results/GSE136447/sce.rds:
-	mkdir -p `dirname $@`; cd `dirname $@`;\
-	ln -fs /Users/andrealauria/Desktop/tmp_uv2_filestream/Martello_Polo_HumanEmbryo/analysis/preproc_data/sce.rds `basename $@`
-
 all_preprocess: $(ALL_PREPROCESS)
 	@echo done
 
