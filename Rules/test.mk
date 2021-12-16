@@ -3,7 +3,7 @@
 # --------------#
 SHELL:=/bin/bash
 
-.PHONY: all_preprocess all_gmm all_selection
+.PHONY: all_preprocess all_gmm all_selection all_discretization all_explore
 .SECONDARY:
 .INTERMEDIATE:
 
@@ -11,7 +11,7 @@ SHELL:=/bin/bash
 DATASETS_ID=E_MTAB_3929 GSE84465 GSE70580 E_GEOD_99795 GSE136447
 
 # Workflow
-all: all_preprocess all_gmm all_selection
+all: all_preprocess all_gmm all_selection all_discretization 
 
 # ---------- #
 # Processing # 
@@ -49,10 +49,24 @@ Results/%/whole_transcriptome/ParameterSuggestions_boot10.rds: Results/%/whole_t
 
 all_selection: $(ALL_SELECTION)
 	@echo done
+
+# Run discretization ---
+ALL_DISCRETIZATION=$(addprefix Results/,$(addsuffix /whole_transcriptome/mixture_expr_class_bimodals.rds,$(DATASETS_ID)))
+
+Results/%/whole_transcriptome/mixture_expr_class_bimodals.rds: Results/%/whole_transcriptome/ParameterSuggestions_boot10.rds
+	# conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=$(REFERENCE_ROOT)/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\# uncomment to run on peralta 
+	Rscript --vanilla Scripts/test_discretize-2.R $*
+
+all_discretization: $(ALL_DISCRETIZATION)
+	@echo done
+
+# ------------------- #
+# Downstream analysis #
+# ------------------- #
 # Explore results ---
 Results/all_datasets/whole_transcriptome/assignments.pdf: Scripts/test_explore-2.R 
 		# conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=$(REFERENCE_ROOT)/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\# uncomment to run on peralta 
 	Rscript --vanilla $<
 
-all_explore: Results/all_datasets/whole_transcriptome/assignments.pdf
+all_explore: Results/all_datasets/whole_transcriptome/assignments.pdf Results/all_datasets/whole_transcriptome/densities.pdf
 
