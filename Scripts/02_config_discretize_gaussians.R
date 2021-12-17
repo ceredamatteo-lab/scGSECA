@@ -1,6 +1,6 @@
 #different discretizations for bimodals 
 
-source('~/Desktop/PHD/SC_projects/scGSECA/Scripts/noNE_scGSECA_gaussian.R')
+source('Scripts/noNE_scGSECA_gaussian.R')
 
 #2 CLASSI ================================================================
 set_expression_class_on_posterior_gaussian_2classes <- function(x

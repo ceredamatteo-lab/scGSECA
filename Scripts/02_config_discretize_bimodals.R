@@ -1,6 +1,6 @@
 #different discretizations for bimodals 
 
-source('~/Desktop/PHD/SC_projects/scGSECA/Scripts/noNE_scGSECA_bimodals.R')
+source('Scripts/noNE_scGSECA_bimodals.R')
 
 #2 CLASSI ================================================================
 set_expression_class_on_posterior2classes <- function(x
@@ -277,7 +277,8 @@ get_mixture_expr_class_bimodals_PROVA <- function(rna
                                                   , ne_value=0.0
                                                   , NCLASS= 2          #MODIFICA IN BASE AL N CLASSI
                                                   , ncor=2
-                                                  , posterior.cutoff = 0.9){
+                                                  , posterior.cutoff = 0.9
+                                                  , log_transform=F){
   
   nClass = paste0('Class', NCLASS, '_bimodals')
   
@@ -291,7 +292,12 @@ get_mixture_expr_class_bimodals_PROVA <- function(rna
   rna <- rna[ ,c("SampleID", "geneID", "value")]
   
   rna$log_value <- NA
-  rna$log_value[which(rna$value>ne_value)] <- log2(rna$value[which(rna$value>ne_value)])
+  
+  if(log_transform) {
+    rna$log_value[which(rna$value>ne_value)] <- log2(rna$value[which(rna$value>ne_value)])
+  } else {
+    rna$log_value[which(rna$value>ne_value)] <- rna$value[which(rna$value>ne_value)]
+  }
   
   message("[*] FMM Getting thresholds ...")
   
