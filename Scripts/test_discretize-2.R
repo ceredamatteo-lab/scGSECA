@@ -66,7 +66,7 @@ if(length(bimodals)>0) {
   
   outfile <- paste0(path_results, "/mixture_expr_class_bimodals.rds")
   message(" -- saving results to: ", outfile)
-  # saveRDS(expr, file = outfile)
+  saveRDS(expr, file = outfile)
 }
 
 if(length(unimodals)>0) {
