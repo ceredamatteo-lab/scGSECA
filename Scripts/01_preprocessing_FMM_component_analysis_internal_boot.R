@@ -82,7 +82,7 @@ GMM_2 = function(x
   lambda1 = 0.05
   lambda2 = 0.001
 
-  while( (threshold_1>threshold_2) | (lambda1 < 0.1) | (lambda2 < lambda1)) {
+  while( (threshold_1>threshold_2) | ( lambda2 < 0.1 ) | ( lambda1 < 0.1 )) {
     
     normMix = tryCatch(normalmixEM(  x$log_value
                                    , k       = nm_k
@@ -103,7 +103,7 @@ GMM_2 = function(x
     st1     <- normMix$sigma[which.min(normMix$mu)]
     st2     <- normMix$sigma[which.max(normMix$mu)]
     threshold_1 <- mean_1 + normMix$sigma[which.min(normMix$mu)]
-    threshold_2 <- mean_2 - normMix$sigma[which.max(normMix$mu)]
+    threshold_2 <- mean_2 #- normMix$sigma[which.max(normMix$mu)]
 
     x$AIC = mix_AIC(normMix)
     x$BIC = mix_BIC(normMix)
