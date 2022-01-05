@@ -1,29 +1,19 @@
 # GMM component analysis for preprocessing 
 
 # 0.0 Resources ====
-# Libraries
-library(MASS)
-library(mixtools)
-library(ggplot2)
-library(Matrix)
-library(broom)
-library(hexbin)
-library(gridExtra)
-library(ggplot2)
-library(ggpubr)
-library(ggsci)
-library(plyr)
-library(parallel)
-library(reshape2)
-library(RColorBrewer)
-library(circlize)
-library(dplyr)
-
-
-# 0.1 UTILS ----------
 
 source("~/scGSECA/Scripts/scGSECA_general_config.R")
 
+# Libraries
+library(MASS)
+library(ggplot2)
+library(broom)
+library(hexbin)
+library(ggplot2)
+library(ggpubr)
+library(ggsci)
+
+# 0.1 UTILS ----------
 names_to_column = function(mylist) {mapply(function(x,y){ x$sampleID=y; return(x)}, mylist, names(mylist), SIMPLIFY = F)}
 
 
