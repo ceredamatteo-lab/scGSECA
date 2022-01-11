@@ -2,7 +2,7 @@
 
 # 0.0 Resources ====
 
-source("~/scGSECA/Scripts/scGSECA_general_config.R")
+source("./scGSECA/Scripts/scGSECA_general_config.R")
 
 # Libraries
 library(MASS)
@@ -218,7 +218,7 @@ preprocessingModelSelection = function(filename, #matrix should be genes X cells
   
   m = Matrix( as.matrix(data), sparse = T)
   
-  dir.create(paste0(OUTDIR,"/", folder))
+  dir.create(paste0(OUTDIR, folder))
   
   
   # bootstrapping 
@@ -233,14 +233,14 @@ preprocessingModelSelection = function(filename, #matrix should be genes X cells
     mm.gwc$boot=i
     
     
-    saveRDS(mm.gwc, file=paste0(OUTDIR,"/", folder, "/test_comp_boot_",i,"_", filename))
+    saveRDS(mm.gwc, file=paste0(OUTDIR, folder, "/test_comp_boot_",i,"_", filename))
     
   }
   
   #02_SELECTION 
   #__ANALYSIS OF RESULTS and SELECTION 
   
-  f  <- list.files(path=paste0(OUTDIR, "/", folder),
+  f  <- list.files(path=paste0(OUTDIR, folder),
                    recursive=F,
                    pattern="comp_boot",
                    full.names=T)
@@ -276,7 +276,7 @@ preprocessingModelSelection = function(filename, #matrix should be genes X cells
   
   DF[which(DF$pass_fit2==F & DF$n_comp==2), 'selection'] <- F
   
-  saveRDS(DF, file = paste0(OUTDIR, "/", folder,"/DF_allParameters_boot",nboot,"_",filename))
+  saveRDS(DF, file = paste0(OUTDIR, folder,"/DF_allParameters_boot",nboot,"_",filename))
   
   #select best model based on BIC value 
   
@@ -289,7 +289,7 @@ preprocessingModelSelection = function(filename, #matrix should be genes X cells
   
   selection = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::slice_min(BIC) #select fit with the best BIC
   
-  saveRDS(selection, file = paste0(OUTDIR, "/", folder,"/ParameterSuggestions_boot",nboot,"_",filename))
+  saveRDS(selection, file = paste0(OUTDIR,  folder,"/ParameterSuggestions_boot",nboot,"_",filename))
 
   }
 
