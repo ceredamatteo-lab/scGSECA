@@ -298,7 +298,7 @@ get_expression_dataset <- function(M=NULL, L=NULL, gene_symbol="ensembl_gene_id"
     expr$value <- as.numeric(expr$value)
     if (is.null(annot)) {
       # Built-in annotation: GencodeV26
-      load("~/Downloads/gencode.v26.annotation.Rdata") #/Volumes/Dexter/GSECA/annotation
+      load("/annotation/gencode.v26.annotation.Rdata") 
       colnames(genes)[c(6,8)] <- c("ensembl_gene_id", "symbol")
     } else{
       genes <- annot

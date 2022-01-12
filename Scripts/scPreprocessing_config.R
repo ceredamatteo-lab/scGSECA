@@ -203,6 +203,7 @@ mixture_information_criteria_for_eval = function(data,
 
 
 preprocessingModelSelection = function(filename, #matrix should be genes X cells ("ensembl_gene_id" column is allowed)
+                                       DIR, #directory of inputfile
                                        OUTDIR, 
                                        NCORES, 
                                        nboot
@@ -210,7 +211,7 @@ preprocessingModelSelection = function(filename, #matrix should be genes X cells
   
   folder = strsplit(filename, '.rds')[[1]]
   
-  data = readRDS(file = paste0(OUTDIR,filename))
+  data = readRDS(file = paste0(DIR,filename))
   
   data = data[, ! names(data) == 'ensembl_gene_id' ]
   
@@ -287,7 +288,7 @@ preprocessingModelSelection = function(filename, #matrix should be genes X cells
   
   res_BIC = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::mutate(mfs_model=names(which.max(table(n_comp))))
   
-  selection = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::slice_min(BIC) #select fit with the best BIC
+  selection = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::slice_min(BIC) %>% dplyr::slice(1) #select fit with the best BIC
   
   saveRDS(selection, file = paste0(OUTDIR,  folder,"/ParameterSuggestions_boot",nboot,"_",filename))
 
