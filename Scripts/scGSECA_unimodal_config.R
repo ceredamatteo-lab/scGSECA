@@ -105,7 +105,7 @@ GMM_posterior_gaussian <- function(x
 
 
 
-assignToComp1 <- function(x, ne=T, posterior_cutoff=.9)
+assignToComp1 <- function(x, ne=T, posterior_cutoff=.8)
 {
   
   # The function assign genes to one of the two
@@ -131,7 +131,7 @@ assignToComp1 <- function(x, ne=T, posterior_cutoff=.9)
 
 
 set_expression_class_on_posterior2 <- function(x
-                                               , posterior_cutoff=.9
+                                               , posterior_cutoff=.8
                                                , nClass='Class7_gaussian')
 {
   setFunc <- get(grep(nClass, ls(pos = 1), value = T))
@@ -219,7 +219,7 @@ get_mixture_expr_class_gaussian <- function(rna
   
   message("[*] DD Setting expression classes ...")
   l <- lapply(l, function(x) x[,!colnames(x)%in%c('st1', 'lambda1')]) #++++++++'mean1','mean2', 'mean3',
-  l <- suppressMessages(lapply_pb(l, set_expression_class_on_posterior2, posterior_cutoff=.9, nClass=nClass))
+  l <- suppressMessages(lapply_pb(l, set_expression_class_on_posterior2, posterior_cutoff=.8, nClass=nClass))
   
   # rna <- do.call("rbind", l)
   

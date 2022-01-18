@@ -24,6 +24,7 @@ pkgs <- c( 'ggrepel'
            ,'metap'
            ,'ComplexHeatmap'
            ,'circlize'
+           ,'MASS'
            ,'Matrix'
 )
 
@@ -291,14 +292,14 @@ get_expression_dataset <- function(M=NULL, L=NULL, gene_symbol="ensembl_gene_id"
     require(reshape2)
     colnames(M)[1] <- "geneID"
     names(L) <- colnames(M)[2:ncol(M)]
-    expr <- melt(M,id.vars = "geneID")
+    expr <- reshape2::melt(M,id.vars = "geneID")
     colnames(expr) <- c('geneID', 'SampleID', 'value')
     expr$geneID    <- as.character(expr$geneID)
     expr$SampleID  <- as.character(expr$SampleID)
     expr$value <- as.numeric(expr$value)
     if (is.null(annot)) {
       # Built-in annotation: GencodeV26
-      load("/annotation/gencode.v26.annotation.Rdata") 
+      load("annotation/gencode.v26.annotation.Rdata") 
       colnames(genes)[c(6,8)] <- c("ensembl_gene_id", "symbol")
     } else{
       genes <- annot

@@ -208,6 +208,7 @@ get_mixture_expr_class_bimodals <- function(rna
   if ( n_na != 0 ) {
     warning(paste0(" -- Excluding ", n_na," samples not fitted by the mixture"))
     nm <- names(which(is.na(l)))
+    print(paste0("-- Excluded sample: ",nm))
     l[which(is.na(l))] <- NULL
     samples <- samples[!samples[, "SampleID"]%in%nm, ]
   }
