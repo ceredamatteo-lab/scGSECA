@@ -34,6 +34,8 @@ GMM_posterior_bimodals <- function(x
   st2 = 0
   #st3 = 0
   
+  set.seed(51294)
+  
   while( (threshold_1>threshold_2) | ( lambda2 < 0.1 ) | ( lambda1 < 0.1 ) ) {
     #set.seed(30580)
     normMix <- normalmixEM(  x$log_value
