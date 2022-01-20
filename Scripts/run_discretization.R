@@ -4,7 +4,7 @@ setwd('/hpcnfs/data/cgb_epi/scGSECA')
 source('Scripts/scGSECA_general_config.R')
 library(stringr)
 
-
+options(stringsAsFactors=FALSE)
 
 arguments=commandArgs(trailingOnly = TRUE)
 
@@ -66,10 +66,20 @@ for (i in f){
   expr_uni = get_expression_dataset(M = M_uni , L = rep('CASE', ncol(M_uni)-1), gene_symbol = "ensembl_gene_id", annot=NULL)
   
   expr1  = get_mixture_expr_class_gaussian(expr_uni, ne_value = 0.01, nClass='Class7_gaussian', ncor=NCOR)
-  
-
-  
   saveRDS(expr1, paste0(OUTDIR, '/', 'expressionObj_uni', 7, 'EC_', df_name, '.rds'))
+  
+  names_samples = names(expr1$expr_class)
+  list_samples = lapply(expr1$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
+  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
+  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn']
+  return(x[,1:2])})
+  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
+  
+  discretized_numeric_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
+  saveRDS(discretized_matrix, paste0(OUTDIR, '/discretized_uni_', df_name, '.rds'))
+  
+  
+  
   
   #BIMODALS ==
   message('Discretize BIMODAL EXPRESSION PROFILES')
@@ -89,6 +99,17 @@ for (i in f){
   expr2  = get_mixture_expr_class_bimodals(expr_bi, sugg_bi, ne_value = 0.01, nClass='Class7_bimodals', ncor=NCOR)
   saveRDS(expr2, paste0(OUTDIR, '/','expressionObj_bim', 7, 'EC_', df_name, '.rds'))
   
+  names_samples = names(expr2$expr_class)
+  list_samples = lapply(expr2$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
+  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
+  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn']
+  return(x[,1:2])})
+  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
+  
+  discretized_numeric_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
+  saveRDS(discretized_matrix, paste0(OUTDIR, '/discretized_bi_', df_name, '.rds'))
+  
+  
   end.time <- Sys.time()
   time.taken <- end.time - start.time
   print(time.taken)
@@ -99,67 +120,27 @@ for (i in f){
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # g = list.files(path = '.',pattern = 'expressionObj', full.names = T, recursive = T)
 # 
 # for (i in g){
-#   
+# 
 #   df_name = str_match(i, "./\\s*(.*?)\\s*.rds")[,2]
 #   a = readRDS(i)
-#   
+# 
 #   names_samples = names(a$expr_class)
 #   list_samples = lapply(a$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
 #   list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-#   list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
+#   list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn']
 #   return(x[,1:2])})
 #   discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-#   
+# 
 #   discretized_numeric_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
 #   saveRDS(discretized_matrix, paste0('./discretized_', df_name, '.rds'))
-#   
+# 
 # }
-# 
-# 
-# DF = readRDS('~/Desktop/DF_allParameters_boot10_brain_TPM_proteincoding.rds')
-# 
-# 
-# #in locale
-# f = list.files(path = '/Volumes/Dexter/scGSECA/Datasets',pattern = 'tpm_proteincoding', full.names = T, recursive = F)
-# for (i in f){
-#   
-#   df_name = str_match(i, "Datasets/\\s*(.*?)\\s*_tpm_pro")[,2]
-#   print(df_name)
-#   M = readRDS(i)
-#   #print(table(colSums(is.na(M))))
-#   M$ensembl_gene_id=NULL
-#   #print(summary(colSums(M)))
-#   print(summary(colSums(M>1)))
-#   print(summary(apply(M, 2, function(x) sum(x>1))))
-#   
-# }
+
+
+
+
+
+
