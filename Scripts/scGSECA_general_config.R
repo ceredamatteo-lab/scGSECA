@@ -43,12 +43,6 @@ if(length(not_installed)>0){
   for(i in not_installed) BiocManager::install(pkgs[i])
 }
 
-if(any(grepl('ComplexHeatmap', not_installed))) {
-  source("http://bioconductor.org/biocLite.R")
-  biocLite('ComplexHeatmap')
-}
-
-
 for(i in pkgs) suppressWarnings(suppressPackageStartupMessages(library(i, character.only =T)))
 
 # ROUTINES ===========
