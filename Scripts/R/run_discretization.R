@@ -60,7 +60,7 @@ ne_value   = 0.01
 
 # List gene expression files 
 datasets <- list.files(path = DATADIR
-                       , pattern = pattern_expression
+                       , pattern = pattern_expression_list
                        , full.names = T
                        , recursive = F)
 
