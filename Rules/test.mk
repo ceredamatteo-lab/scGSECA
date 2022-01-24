@@ -21,7 +21,7 @@ ALL_PREPROCESS=$(addprefix Results/,$(addsuffix /sce.rds,$(DATASETS_ID)))
 
 Results/%/sce.rds: Datasets/%*
 	# conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=$(REFERENCE_ROOT)/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\# uncomment to run on peralta 
-	Rscript --vanilla Scripts/test_preprocess.R $*
+	Rscript --vanilla Scripts/test/test_preprocess.R $*
 
 all_preprocess: $(ALL_PREPROCESS)
 	@echo done
@@ -31,7 +31,7 @@ ALL_GMM=$(addprefix Results/,$(addsuffix /whole_transcriptome/test_comp_boot10.r
 
 Results/%/whole_transcriptome/test_comp_boot10.rds: Results/%/sce.rds
 	# conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=$(REFERENCE_ROOT)/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\# uncomment to run on peralta 
-	Rscript --vanilla Scripts/test_gmm-2.R $<
+	Rscript --vanilla Scripts/test/test_gmm-2.R $<
 
 all_gmm: $(ALL_GMM)
 	@echo done
@@ -41,7 +41,7 @@ ALL_SELECTION=$(addprefix Results/,$(addsuffix /whole_transcriptome/ParameterSug
 
 Results/%/whole_transcriptome/DF_allParameters_boot10.rds: Results/%/whole_transcriptome/test_comp_boot10.rds
 	# conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=$(REFERENCE_ROOT)/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\# uncomment to run on peralta 
-	Rscript --vanilla Scripts/test_selection-2.R $<
+	Rscript --vanilla Scripts/test/test_selection-2.R $<
 
 Results/%/whole_transcriptome/ParameterSuggestions_boot10.rds: Results/%/whole_transcriptome/DF_allParameters_boot10.rds
 	@echo depends on $<
@@ -55,7 +55,7 @@ ALL_DISCRETIZATION=$(addprefix Results/,$(addsuffix /whole_transcriptome/mixture
 
 Results/%/whole_transcriptome/mixture_expr_class_bimodals.rds: Results/%/whole_transcriptome/ParameterSuggestions_boot10.rds
 	# conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=$(REFERENCE_ROOT)/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\# uncomment to run on peralta 
-	Rscript --vanilla Scripts/test_discretize-2.R $*
+	Rscript --vanilla Scripts/test/test_discretize-2.R $*
 
 all_discretization: $(ALL_DISCRETIZATION)
 	@echo done
@@ -64,7 +64,7 @@ all_discretization: $(ALL_DISCRETIZATION)
 # Downstream analysis #
 # ------------------- #
 # Explore results ---
-Results/all_datasets/whole_transcriptome/assignments.pdf: Scripts/test_explore-2.R 
+Results/all_datasets/whole_transcriptome/assignments.pdf: Scripts/test/test_explore-2.R 
 		# conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=$(REFERENCE_ROOT)/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\# uncomment to run on peralta 
 	Rscript --vanilla $<
 

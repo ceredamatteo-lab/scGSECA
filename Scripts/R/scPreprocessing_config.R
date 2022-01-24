@@ -1,8 +1,7 @@
 # GMM component analysis for preprocessing 
 
 # 0.0 Resources ====
-
-source("./scGSECA/Scripts/scGSECA_general_config.R")
+source("Scripts/R/scGSECA_general_config.R")
 
 # Libraries
 library(MASS)

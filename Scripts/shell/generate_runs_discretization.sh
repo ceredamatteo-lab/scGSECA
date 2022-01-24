@@ -14,19 +14,19 @@ cat <<EOT > "${WORKDIR}/runs/discretize.sh"
 #PBS -q workq
 
 DATADIR="/scratchnet/cgb_epi/Data"
-SUGGESTION="/scratchnet/cgb/SC/cgb_epi/preprocessing_0122"
+SUGGESTION="/scratchnet/cgb_epi/preprocessing_0122"
 OUTDIR="/scratchnet/cgb_epi/discretizations"
 
 NCPU=28
 WORKDIR="/hpcnfs/data/cgb_epi/scGSECA"
 
 source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh
-conda activate /hpcnfs/data/cgb/conda_envs/scGSECA
+conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA
 
-discretize="/scratchnet/cgb_epi/Scripts/run_discretization.R"
+discretize="/scratchnet/cgb_epi/Scripts/R/run_discretization.R"
 
 
-Rscript \$discretize \$DATADIR \$SUGGESTION \$OUTDIR \$NCPU
+\$discretize \$DATADIR \$SUGGESTION \$OUTDIR \$NCPU
 
 conda deactivate
 EOT

@@ -1,10 +1,11 @@
+#!/usr/bin/env Rscript
 #
 # Run Gene Expression Class Discretization #
 #
 # 0. Resources ====
 args <- commandArgs(trailingOnly = TRUE)
 
-usage <- "Rscript --vanilla run_discretization.R DATADIR SUGGESTION OUTDIR NCPU"
+usage <- "run_discretization.R DATADIR SUGGESTION OUTDIR NCPU"
 
 if(length(args)<4) {
   message("[!] Invalid argument parsing.")
@@ -20,9 +21,9 @@ OUTDIR     = args[3]
 NCPU = args[4]
 
 # Src files/functions
-source('Scripts/scGSECA_general_config.R')
-source('Scripts/scGSECA_unimodal_config.R')
-source('Scripts/scGSECA_bimodal_config.R')
+source('Scripts/R/scGSECA_general_config.R')
+source('Scripts/R/scGSECA_unimodal_config.R')
+source('Scripts/R/scGSECA_bimodal_config.R')
 
 get_discretized_matrix <- function(expr) 
 {
