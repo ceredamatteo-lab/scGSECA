@@ -26,7 +26,8 @@ pkgs <- c( 'ggrepel'
            ,'circlize'
            ,'MASS'
            ,'Matrix'
-)
+           ,'stringr'
+           )
 
 not_installed <- which( ! pkgs %in% rownames(installed.packages()) )
 
@@ -313,7 +314,7 @@ get_expression_dataset <- function(M=NULL, L=NULL, gene_symbol="ensembl_gene_id"
 prepare_pl <- function(pl, expr, annot=NULL) {
   if( length(grep("ENS", expr$geneID[1]))!=0 & length(grep("ENS", pl[[1]]))==0 ) {
     if(is.null(annot)){
-      load("~/Downloads/gencode.v26.annotation.Rdata")
+      load("annotation/gencode.v26.annotation.Rdata")
     }
     colnames(genes)[c(6,8)] <- c("ensembl_gene_id", "symbol")
     pl <- lapply(pl, function(x) na.omit(genes$ensembl_gene_id[match(x, genes$symbol)]))
