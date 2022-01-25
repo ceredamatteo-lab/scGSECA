@@ -27,25 +27,24 @@ source('Scripts/R/scGSECA_bimodal_config.R')
 
 get_discretized_matrix <- function(expr_class) 
 {
-  names_samples <- names(expr_class$expr_class)
-  list_samples  <- lapply(expr_class$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples  <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples  <- lapply(list_samples, function(x) 
-  {
-    colnames(x)[2] <- x[1, 'new_clumn']
-    return(x[,1:2])
-  }
-  )
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
+  # TO SOLVE: why gene order changes?
+  nm_idx <- expr_class$expr_class[[1]][,"geneID"]
+  
+  discretized_matrix <- lapply(names(expr_class$expr_class), function(x) {
+    rownames(expr_class$expr_class[[x]]) <- expr_class$expr_class[[x]][,"geneID"]
+    m <- expr_class$expr_class[[x]][nm_idx,"expr_class",drop=F]
+    rownames(m) <- nm_idx
+    colnames(m) <- x
+    return(m)
+  })
+  discretized_matrix <- do.call(cbind, discretized_matrix)
   
   return(discretized_matrix)
 }
 
 # Input files pattern
 # with TPM_filter ---
-pattern_expression_list  = "TPM_proteincoding"
 pattern_expression_match = "Data/\\s*(.*?)\\s*_TPM_pro"
-pattern_suggestion_list  = "ParameterSuggestions_boot10_"
 
 # Discretization parameters 
 NCLASS = 7
@@ -91,10 +90,10 @@ expr_class_uni <- get_mixture_expr_class_gaussian(expr_uni
                                                   , nClass = nclass_uni
                                                   , ncor = NCPU)
 
-saveRDS(expr_class_uni, paste0(OUTDIR, '/', 'expressionObj_uni', 7, 'EC_', dataset_name, '.rds'))
+saveRDS(expr_class_uni, paste0(OUTDIR, '/', dataset_name, '/expression_obj_uni', NCLASS, 'EC.rds'))
 # Discretized matrix
-discretized_matrix <- get_discretized_matrix(expr_class = expr_class_uni)
-saveRDS(discretized_matrix, paste0(OUTDIR, '/discretized_uni_', dataset_name, '.rds'))
+discretized_matrix_uni <- get_discretized_matrix(expr_class = expr_class_uni)
+saveRDS(discretized_matrix_uni, paste0(OUTDIR, '/', dataset_name, '/discretized_mat_uni', NCLASS, 'EC.rds'))
 
 # 1.2 BIMODALS ====
 message('Discretize BIMODAL EXPRESSION PROFILES')
@@ -115,16 +114,25 @@ expr_class_bi  <- get_mixture_expr_class_bimodals(expr_bi
                                                   , nClass = nclass_bi
                                                   , ncor = NCPU)
 
-saveRDS(expr_class_bi, paste0(OUTDIR, '/','expressionObj_bim', NCLASS, 'EC_', dataset_name, '.rds'))
+saveRDS(expr_class_bi, paste0(OUTDIR, '/', dataset_name,'/expression_obj_bi', NCLASS, 'EC.rds'))
 # Discretized matrix
-discretized_matrix <- get_discretized_matrix(expr_class = expr_class_bi)
-saveRDS(discretized_matrix, paste0(OUTDIR, '/discretized_bi_', dataset_name, '.rds'))
+discretized_matrix_bi <- get_discretized_matrix(expr_class = expr_class_bi)
+saveRDS(discretized_matrix_bi, paste0(OUTDIR, '/', dataset_name, '/discretized_mat_bi', NCLASS, 'EC.rds'))
 
-end.time   <- Sys.time()
-time.taken <- end.time - start.time
+# 2. Save ====
+# Complete expression object 
+
+# Complete discretized matrix
+nm_idx <- rownames(discretized_matrix_uni)
+discretized_matrix <- cbind(discretized_matrix_uni[nm_idx,],discretized_matrix_bi[nm_idx,])
+saveRDS(discretized_matrix, paste0(OUTDIR, '/', dataset_name, '/discretized_mat_', NCLASS, 'EC.rds'))
 
 # Save elapsed time
-time_df <- data.frame("dataset"=dataset_name,"time_taken"=time.taken)
+end.time   <- Sys.time()
+time.taken <- end.time - start.time
+time_df <- data.frame("dataset"=dataset_name
+                      ,"time_taken"=paste0(round(as.numeric(time.taken),4)
+                                           ,attr(time.taken, "units")))
 write.table(time_df, file = paste0(OUTDIR, '/time_taken_', dataset_name, '.txt')
             , row.names = F
             , col.names = T
