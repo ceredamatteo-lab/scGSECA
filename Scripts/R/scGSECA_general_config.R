@@ -440,6 +440,22 @@ new_gene_class_representation <- function(r, pl, correction = 'fdr' , cutoff = 0
   return(cnts)
 }
 
+get_discretized_matrix <- function(expr_class) 
+{
+  # TO SOLVE: why gene order changes?
+  nm_idx <- expr_class$expr_class[[1]][,"geneID"]
+  
+  discretized_matrix <- lapply(names(expr_class$expr_class), function(x) {
+    rownames(expr_class$expr_class[[x]]) <- expr_class$expr_class[[x]][,"geneID"]
+    m <- expr_class$expr_class[[x]][nm_idx,"expr_class",drop=F]
+    rownames(m) <- nm_idx
+    colnames(m) <- x
+    return(m)
+  })
+  discretized_matrix <- do.call(cbind, discretized_matrix)
+  
+  return(discretized_matrix)
+}
 # GSECA ==============
 # Implementation of the Gene Set Enrichment Class Analysis
 # functions for the execution of GSECA

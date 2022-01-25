@@ -30,14 +30,14 @@ all: all_discretization
 # Run discretization ---
 ALL_DISCRETIZATION=$(addprefix $(OUTDIR)/discretized_bi_, $(addsuffix .rds,$(DATASETS_ID)))
 
-$(OUTDIR)/discretized_bi_%.rds: $(DATADIR)/%_TPM_proteincoding.rds
-	mkdir -p `dirname $@`
+$(OUTDIR)/%/discretized_mat_7EC.rds: $(DATADIR)/%_TPM_proteincoding.rds
+	mkdir -p $(OUTDIR)
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
 	cd $(WORKDIR);\
 	./Scripts/R/run_discretization.R $< \
 	$(SUGGESTION_DIR)/$*/$*_TPM_proteincoding/$*_TPM_proteincoding/ParameterSuggestions_boot10_$*_TPM_proteincoding.rds \
-	`dirname $@` $(NCPU)
+	$(OUTDIR) $(NCPU)
 
 all_discretization: $(ALL_DISCRETIZATION)
 	@echo done
