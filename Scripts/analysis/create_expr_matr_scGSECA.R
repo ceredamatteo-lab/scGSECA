@@ -15,11 +15,6 @@ library(gdata)
 
 setwd('~/Downloads/')
 
-
-
-source('/Volumes/Dexter/Pipelines/Utils/utils_RNA.R')
-
-
 countToTpm2 = function(counts, effLen){
   tpms <- apply(counts, 2,
                 function(x,y) {
@@ -68,10 +63,48 @@ fromCountsToTPMs  <- function(COUNTS, gene_encoding){
   return(tpm)}
 
 
+#+GSE84465 - glioblastoma ===================================
+
+darmanis = read.csv('/Volumes/Dexter/Datasets/Smart-seq/GBM_darmanis2017/GSE84465_GBM_All_data.csv', header = T, sep = '')
+tpm = fromCountsToTPMs(darmanis, gene_encoding = 'GENE_NAME')
+colnames(tpm)[1] = 'ensembl_gene_id'
+
+#saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/gbm_TPM_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/gbm_TPM_proteincoding.rds')
 
 
 
-#+GSE93593 - Differentiation 125d ===================================
+#+SRA275902 - tonsil ===================================
+tonsil = readRDS('/Volumes/Dexter/Datasets/Smart-seq/Tonsil/GSE70580_RAW/GSE70580_expr_matrix.rds')
+rownames(tonsil) = tonsil$V1
+tonsil$V1 = NULL
+tpm = fromCountsToTPMs(tonsil, gene_encoding = 'GENE_NAME')
+colnames(tpm)[1] = 'ensembl_gene_id'
+
+#saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/tonsil_TPM_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/tonsil_TPM_proteincoding.rds')
+
+
+#+E-MTAB-3929 - embryo1 ===================================
+devel = read.table('/Volumes/Dexter/Datasets/Smart-seq/E-MTAB-3929/counts.txt')
+tpm = fromCountsToTPMs(devel, gene_encoding = 'GENE_NAME')
+colnames(tpm)[1] = 'ensembl_gene_id'
+
+#saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/development_TPM_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/embryo1_TPM_proteincoding.rds')
+
+
+#+GSE99795 - LNCaP ===================================
+prostate = readRDS('/Volumes/Dexter/Datasets/Smart-seq/E-GEOD-99795_prostate/prostate_raw_counts.rds')
+tpm = fromCountsToTPMs(prostate, gene_encoding = 'ENSEMBL')
+colnames(tpm)[1] = 'ensembl_gene_id'
+
+#saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/prostate_TPM_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/LNCaP_TPM_proteincoding.rds')
+
+
+
+#+GSE93593 - Embryo4 ===================================
 
 diff=read.csv('GSE93593_counts.csv')
 anno_diff = read.delim('GSE93593_metadata.tsv', sep='\t')
@@ -82,12 +115,12 @@ tpm_diff <- fromCountsToTPMs(diff[,2:1734], 'GENE_NAME')
 
 
 colnames(tpm_diff)[1] = 'ensembl_gene_id'
-saveRDS(tpm_diff, '/Volumes/Dexter/temporaneo/Datasets/GSE93593_tpm_proteincoding.rds')
+#saveRDS(tpm_diff, '/Volumes/Dexter/temporaneo/Datasets/GSE93593_tpm_proteincoding.rds')
+saveRDS(tpm_diff, '/scratchnet/cgb_epi/Data/embryo4_TPM_proteincoding.rds')
 
 
 
-
-#+GSE81547 - pancreas aging =====================
+#+GSE81547 - pancreas2 =====================
 
 f  <- list.files(path='~/Downloads/GSE81547_RAW/',
                  recursive=F,
@@ -105,7 +138,7 @@ for (i in f[1:length(f)]){
   if( all(cell$V1==matrix$V1)==T) {
     matrix = cbind.data.frame(matrix, cell$V2)
     colnames(matrix)[ncol(matrix)] <- df_name
-  } else {print('AZZ, é sbagliato!' )}
+  } else {print('sbagliato!' )}
   
 } 
 
@@ -115,10 +148,11 @@ matrix$V1 <- NULL
 tpm <- fromCountsToTPMs(matrix, 'GENE_NAME')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
-saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE81547_tpm_proteincoding.rds')
+#saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE81547_tpm_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/pancreas2_TPM_proteincoding.rds')
 
 
-#+E-MTAB-6819 - embryo ============================
+#+E-MTAB-6819 - embryo3 ============================
 
 
 data = MessmerESCData()
@@ -132,9 +166,11 @@ expr = selected_data@assays@data$counts
 tpm <- fromCountsToTPMs(expr, 'ENSEMBL')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
-saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-6819_QCpass_tpm_proteincoding.rds')
+#saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-6819_QCpass_tpm_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/embryo3_QCpass_TPM_proteincoding.rds')
 
-#+GSE136447 - embryo ===============================
+
+#+GSE136447 - embryo2 ===============================
 
 data = read.delim('GSE136447_555sample_gene_count_matrix.txt')
 
@@ -148,11 +184,11 @@ tpm <- fromCountsToTPMs(data[,2:ncol(data)], 'ENSEMBL')
 
 
 colnames(tpm)[1] = 'ensembl_gene_id'
-saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE136447_tpm_proteincoding.rds')
+#saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE136447_tpm_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/embryo2_TPM_proteincoding.rds')
 
 
-
-#+GSE104276 - brain prefrontal ============================
+#+GSE104276 - brain ============================
 
 expr = read.table('GSE104276_all_pfc_2394_UMI_count_NOERCC.xls')
 
@@ -161,11 +197,11 @@ anno = read.xlsx('GSE104276_readme_sample_barcode.xlsx', sheetIndex = 5, rowName
 tpm <- fromCountsToTPMs(expr, 'GENE_NAME')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
-saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE104276_tpm_proteincoding.rds')
+#saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE104276_tpm_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/brain_TPM_proteincoding.rds')
 
 
-
-#+GSE132044 - Systematic comparative analysis of single cell RNA-sequencing methods ===========
+#+GSE132044 - PBMC ===========
 
 
 comp = Matrix::readMM('GSE132044_pbmc_hg38_count_matrix.mtx')
@@ -192,6 +228,9 @@ tpm <- fromCountsToTPMs(comp[,3:ncol(comp)], 'ENSEMBL')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
 saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE132044_smarts2_tpm_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/PBMC_smarts2_TPM_proteincoding.rds')
+
+
 #saveRDS(comp, '/Volumes/Dexter/Datasets/GSE132044/GSE132044_pbmc_hg38_cell.rds')
 # saveRDS(samples_description, '/Volumes/Dexter/Datasets/GSE132044/GSE132044_pbmc_hg38_cell_annotation.rds')
 # 
@@ -201,7 +240,7 @@ saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE132044_smarts2_tpm_proteinc
 # 
 # rm(comp, comp_rows, comp_anno, comp_cols, samples_description)
 
-#+E-MTAB-5061 - pancreas ============================
+#+E-MTAB-5061 - pancreas1 ============================
 
 
 data = SegerstolpePancreasData(ensembl = T)
@@ -217,11 +256,11 @@ rownames(expr) = data@rowRanges@ranges@NAMES
 tpm <- fromCountsToTPMs(expr, 'ENSEMBL')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
-saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-5061_QCpass_tpm_proteincoding.rds')
+#saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-5061_QCpass_tpm_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/pancreas1_QCpass_TPM_proteincoding.rds')
 
 
-
-#+E-MTAB-6678 - Decidua ========================
+#+E-MTAB-6678 - embryo5 ========================
 
 d=read.delim('raw_data_ss2.txt')
 rownames(d) = sapply(strsplit(d$Gene, "\\_"), tail, 1)
@@ -230,8 +269,8 @@ rownames(d) = sapply(strsplit(d$Gene, "\\_"), tail, 1)
 tpm <- fromCountsToTPMs(d[,2:ncol(d)], 'ENSEMBL')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
-saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-6678_tpm_proteincoding.rds')
-
+#saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-6678_tpm_proteincoding.rds')
+saveRDS(tpm, '/scratchnet/cgb_epi/Data/embryo5_TPM_proteincoding.rds')
 
 
 
