@@ -18,9 +18,23 @@ setwd('~/Downloads/')
 
 
 source('/Volumes/Dexter/Pipelines/Utils/utils_RNA.R')
+
+
+countToTpm2 = function(counts, effLen){
+  tpms <- apply(counts, 2,
+                function(x,y) {
+                  rate <- log(x) - log(y)
+                  denom <- log(sum(exp(rate), na.rm = T))
+                  c <- exp(rate - denom + log(1e6))
+                  return(c)
+                }, y=effLen
+  )
+  return(tpms)
+}
+
 fromCountsToTPMs  <- function(COUNTS, gene_encoding){
   
-  map = readRDS('/Volumes/Dexter/REFERENCES/reference_hg19_GRCh37_proteincoding_lengths.rds')
+  map = readRDS('/Volumes/Dexter/scGSECA/annotation/reference_hg19_GRCh37_proteincoding_lengths.rds')
   
   if(gene_encoding == 'ENSEMBL'){
     intersection = intersect(rownames(COUNTS), map$gene_id_ensg)
@@ -62,7 +76,6 @@ fromCountsToTPMs  <- function(COUNTS, gene_encoding){
 diff=read.csv('GSE93593_counts.csv')
 anno_diff = read.delim('GSE93593_metadata.tsv', sep='\t')
 rownames(diff)=diff$X
-eg_GSE93593 = colSums(diff>0)
 
 tpm_diff <- fromCountsToTPMs(diff[,2:1734], 'GENE_NAME')
 
@@ -70,28 +83,7 @@ tpm_diff <- fromCountsToTPMs(diff[,2:1734], 'GENE_NAME')
 
 colnames(tpm_diff)[1] = 'ensembl_gene_id'
 saveRDS(tpm_diff, '/Volumes/Dexter/temporaneo/Datasets/GSE93593_tpm_proteincoding.rds')
-# tpm_diff = readRDS('/Volumes/Dexter/temporaneo/Datasets/GSE93593_tpm_proteincoding.rds')
-# 
-# eg = colSums(tpm_diff>1)
-# 
-# 
-# 
-# tpm_diff[tpm_diff<1] <- 0 
-# #data = data[which(rowSums(data[,2:ncol(data)]>0)>10), ]
-# 
-# eg_tpm = colSums(tpm_diff>0)
-# set.seed(51294)
-# 
-# m = tpm_diff[, sample(1:ncol(tpm_diff), size = 30, replace = F)]
-# 
-# m = melt(m)
-# m$value = log2(m$value)
-# m=subset(m, is.finite(value))
-# 
-# ggplot(m, aes(x=(value)))+
-#   geom_density(aes(group=variable), alpha=0.5)+
-#   geom_density(aes(x=value))+
-#   theme_minimal()+xlab('log(TPM)')+ylab('Density')+xlim(-7,16)
+
 
 
 
@@ -125,13 +117,6 @@ tpm <- fromCountsToTPMs(matrix, 'GENE_NAME')
 colnames(tpm)[1] = 'ensembl_gene_id'
 saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE81547_tpm_proteincoding.rds')
 
-#tpm = readRDS('/Volumes/Dexter/temporaneo/Datasets/GSE81547_tpm_proteincoding.rds')
-
-
-
-eg_GSE81547 = colSums(tpm>1)
-
-
 
 #+E-MTAB-6819 - embryo ============================
 
@@ -139,7 +124,6 @@ eg_GSE81547 = colSums(tpm>1)
 data = MessmerESCData()
 
 low.qual <- ifelse(data$`post-analysis well quality`=='pass' , TRUE, FALSE)
-#batch1and2 <- ifelse(data$`experiment batch`=='3' , FALSE, TRUE)
 
 selected_data = data[, low.qual]
 
@@ -149,52 +133,6 @@ tpm <- fromCountsToTPMs(expr, 'ENSEMBL')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
 saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-6819_QCpass_tpm_proteincoding.rds')
-
-#tpm = readRDS( '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-6819_QCpass_tpm_proteincoding.rds')
-
-
-
-
-eg_E_MTAB_6819 = colSums(tpm>1)
-
-# m = tpm[,2:31]
-# m[m<1] <-0
-# m=as.data.frame(m)
-# 
-# m = melt(m)
-# m$value = log2(m$value)
-# m=subset(m, is.finite(value))
-# 
-# pdf('/Volumes/Dexter/GBM/Results_paper/Figures/side/E-MTAB-6819_QCpass_profiles.pdf', width = 7, height = 3)
-# ggplot(m, aes(x=(value), color=variable ))+
-#   geom_density(aes(group=variable), alpha=0.5)+
-#   geom_density(aes(x=value))+
-#   theme_minimal()+xlab('log(TPM>1)')+ylab('Density')+xlim(-3,16)+theme(legend.position = 'none')
-# dev.off()
-# 
-# 
-# 
-# low_qual_data = data[, !(low.qual)]
-# 
-# expr_lQC = low_qual_data@assays@data$counts
-# 
-# tpm_lQC <- fromCountsToTPMs(expr_lQC, 'ENSEMBL')
-# eg_lQC = colSums(tpm_lQC>1)
-# 
-# m = tpm_lQC[,2:31]
-# m[m<1] <-0
-# m=as.data.frame(m)
-# 
-# m = melt(m)
-# m$value = log2(m$value)
-# m=subset(m, is.finite(value))
-# 
-# pdf('/Volumes/Dexter/GBM/Results_paper/Figures/side/E-MTAB-6819_QCfail_profiles.pdf', width = 7, height = 3)
-# ggplot(m, aes(x=(value), color=variable ))+
-#   geom_density(aes(group=variable), alpha=0.5)+
-#   geom_density(aes(x=value))+
-#   theme_minimal()+xlab('log(TPM>1)')+ylab('Density')+xlim(-3,16)+theme(legend.position = 'none')
-# dev.off()
 
 #+GSE136447 - embryo ===============================
 
@@ -211,22 +149,8 @@ tpm <- fromCountsToTPMs(data[,2:ncol(data)], 'ENSEMBL')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
 saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE136447_tpm_proteincoding.rds')
-#tpm = readRDS('/Volumes/Dexter/temporaneo/Datasets/GSE136447_tpm_proteincoding.rds')
 
-eg_GSE136447 = colSums(tpm>1)
 
-# m = tpm[,2:31]
-# m[m<=1] <-0
-# m=as.data.frame(m)
-# 
-# m = melt(m)
-# m$value = log2(m$value)
-# m=subset(m, is.finite(value))
-# 
-# ggplot(m, aes(x=(value), color=variable ))+
-#   geom_density(aes(group=variable), alpha=0.5)+
-#   geom_density(aes(x=value))+
-#   theme_minimal()+xlab('log(TPM>1)')+ylab('Density')+xlim(-3,16)+theme(legend.position = 'none')
 
 #+GSE104276 - brain prefrontal ============================
 
@@ -238,9 +162,6 @@ tpm <- fromCountsToTPMs(expr, 'GENE_NAME')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
 saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE104276_tpm_proteincoding.rds')
-eg_GSE104276 = colSums(tpm>1)
-
-
 
 
 
@@ -270,8 +191,6 @@ rownames(comp) = comp$ensembl
 tpm <- fromCountsToTPMs(comp[,3:ncol(comp)], 'ENSEMBL')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
-eg_GSE132044 = colSums(tpm>1)
-
 saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/GSE132044_smarts2_tpm_proteincoding.rds')
 #saveRDS(comp, '/Volumes/Dexter/Datasets/GSE132044/GSE132044_pbmc_hg38_cell.rds')
 # saveRDS(samples_description, '/Volumes/Dexter/Datasets/GSE132044/GSE132044_pbmc_hg38_cell_annotation.rds')
@@ -300,9 +219,7 @@ tpm <- fromCountsToTPMs(expr, 'ENSEMBL')
 colnames(tpm)[1] = 'ensembl_gene_id'
 saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-5061_QCpass_tpm_proteincoding.rds')
 
-eg_E_MTAB_5061 = colSums(tpm>1)
 
-#tpm = readRDS( '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-5061_QCpass_tpm_proteincoding.rds')
 
 #+E-MTAB-6678 - Decidua ========================
 
@@ -315,145 +232,141 @@ colnames(tpm)[1] = 'ensembl_gene_id'
 
 saveRDS(tpm, '/Volumes/Dexter/temporaneo/Datasets/E-MTAB-6678_tpm_proteincoding.rds')
 
-eg_E_MTAB_6678 = colSums(tpm>1)
-
-d_anno = read.delim('meta_ss2.txt')
 
 
 
-
-#GSE75659 - Dissecting the clonal nature of allelic expression in somatic cells by single-cell RNA-seq ============
-f  <- list.files(path='~/Downloads/GSE75659_RAW/',
-                 recursive=F,
-                 pattern="Tcell",
-                 full.names=T)
-
-matrix=fread(f[[1]])
-matrix=as.data.frame(matrix[, c("#Gene_symbol", 'Refseq_IDs')])
-
-for (i in f[1:length(f)]){
-  
-  cell=fread(i)  
-  df_name = str_match(i, "GSE75659_RAW//\\s*(.*?)\\s*_expression")[,2]
-  if( all(cell$ensG==matrix$ensG)==T) {
-    matrix = cbind.data.frame(matrix, cell$count)
-    colnames(matrix)[ncol(matrix)] <- df_name
-  } else {print('AZZ, é sbagliato!' )}
-  
-} 
-
-#GSE89232 - dendritic cells/cord blood/blood ========================
-a = read.delim("GSE89232_expMatrix.txt")
-a_anno = read.delim('GSE89232_metadata.tsv')
-
-
-
-
-
-
-
-
-#GSE73727 dataset - Human Pancreatic Islets ===========================
-
-
-
-f  <- list.files(path='~/Downloads/GSE73727_RAW/',
-                 recursive=F,
-                 pattern="counts",
-                 full.names=T)
-
-
-matrix=fread(f[[1]])
-matrix=as.data.frame(matrix)
-colnames(matrix)[5] = str_match(f[[1]], "GSE73727_RAW//\\s*(.*?)\\s*_sample_")[,2]
-
-for (i in f[2:length(f)]){
-  
-  cell=fread(i)  
-  df_name = str_match(i, "GSE73727_RAW//\\s*(.*?)\\s*_sample_")[,2]
-  if( all(cell$ensG==matrix$ensG)==T) {
-    matrix = cbind.data.frame(matrix, cell$count)
-    colnames(matrix)[ncol(matrix)] <- df_name
-  } else {print('AZZ, é sbagliato!' )}
-  
-} 
-
-
-
-
-
-#GSE76381 - midbrain ===========================
-
-#embryo midbrain 
-data = LaMannoBrainData(which ='human-embryo' ,ensembl = T)
-d = data@assays@data$counts
-colnames(d) = data$Cell_ID
-
-
-cpm_d = apply(d, 2, function(c) {c=(c/sum(c))*1000000})
-
-m = cpm_d[,1:30]
-m[m<=1] <-0
-m=as.data.frame(m)
-
-m = melt(m)
-m$value = log2(m$value)
-m=subset(m, is.finite(value))
-
-
-ggplot(m, aes(x=(value), color=variable ))+
-  geom_density(aes(group=variable), alpha=0.5)+
-  geom_density(aes(x=value))+
-  theme_minimal()+xlab('log(TPM>1)')+ylab('Density')+xlim(-3,16)+theme(legend.position = 'none')
-
-
-eg = colSums(cpm_d>1)
-
-#embryo stem cells
-data1 = LaMannoBrainData(which ='human-es' ,ensembl = T)
-d1 = data1@assays@data$counts
-colnames(d1) = data1$Cell_ID
-
-cpm_d1 = apply(d1, 2, function(c) {c=(c/sum(c))*1000000})
-m = cpm_d1[,2:31]
-m[m<=1] <-0
-m=as.data.frame(m)
-
-m = melt(m)
-m$value = log2(m$value)
-m=subset(m, is.finite(value))
-
-
-ggplot(m, aes(x=(value), color=variable ))+
-  geom_density(aes(group=variable), alpha=0.5)+
-  geom_density(aes(x=value))+
-  theme_minimal()+xlab('log(TPM>1)')+ylab('Density')+xlim(-3,16)+theme(legend.position = 'none')
-
-eg1 = colSums(cpm_d1>0)
-
-
-#embryo ips
-data3 = LaMannoBrainData(which ='human-ips' ,ensembl = T) 
-d3 = data3@assays@data$counts
-colnames(d3) = data3$Cell_ID
-
-cpm_d3 <- apply(d3, 2, function(c) {c=(c/sum(c))*1000000})
-
-m = cpm_d3[,2:31]
-m[m<=1] <-0
-m=as.data.frame(m)
-
-m = melt(m)
-m$value = log2(m$value)
-m=subset(m, is.finite(value))
-
-
-ggplot(m, aes(x=(value), color=variable ))+
-  geom_density(aes(group=variable), alpha=0.5)+
-  geom_density(aes(x=value))+
-  theme_minimal()+xlab('log(TPM>1)')+ylab('Density')+xlim(-3,16)+theme(legend.position = 'none')
-
-eg3 = colSums(cpm_d3>1)
+# #GSE75659 - Dissecting the clonal nature of allelic expression in somatic cells by single-cell RNA-seq ============
+# f  <- list.files(path='~/Downloads/GSE75659_RAW/',
+#                  recursive=F,
+#                  pattern="Tcell",
+#                  full.names=T)
+# 
+# matrix=fread(f[[1]])
+# matrix=as.data.frame(matrix[, c("#Gene_symbol", 'Refseq_IDs')])
+# 
+# for (i in f[1:length(f)]){
+#   
+#   cell=fread(i)  
+#   df_name = str_match(i, "GSE75659_RAW//\\s*(.*?)\\s*_expression")[,2]
+#   if( all(cell$ensG==matrix$ensG)==T) {
+#     matrix = cbind.data.frame(matrix, cell$count)
+#     colnames(matrix)[ncol(matrix)] <- df_name
+#   } else {print('AZZ, é sbagliato!' )}
+#   
+# } 
+# 
+# #GSE89232 - dendritic cells/cord blood/blood ========================
+# a = read.delim("GSE89232_expMatrix.txt")
+# a_anno = read.delim('GSE89232_metadata.tsv')
+# 
+# 
+# 
+# 
+# 
+# 
+# 
+# 
+# #GSE73727 dataset - Human Pancreatic Islets ===========================
+# 
+# 
+# 
+# f  <- list.files(path='~/Downloads/GSE73727_RAW/',
+#                  recursive=F,
+#                  pattern="counts",
+#                  full.names=T)
+# 
+# 
+# matrix=fread(f[[1]])
+# matrix=as.data.frame(matrix)
+# colnames(matrix)[5] = str_match(f[[1]], "GSE73727_RAW//\\s*(.*?)\\s*_sample_")[,2]
+# 
+# for (i in f[2:length(f)]){
+#   
+#   cell=fread(i)  
+#   df_name = str_match(i, "GSE73727_RAW//\\s*(.*?)\\s*_sample_")[,2]
+#   if( all(cell$ensG==matrix$ensG)==T) {
+#     matrix = cbind.data.frame(matrix, cell$count)
+#     colnames(matrix)[ncol(matrix)] <- df_name
+#   } else {print('AZZ, é sbagliato!' )}
+#   
+# } 
+# 
+# 
+# 
+# 
+# 
+# #GSE76381 - midbrain ===========================
+# 
+# #embryo midbrain 
+# data = LaMannoBrainData(which ='human-embryo' ,ensembl = T)
+# d = data@assays@data$counts
+# colnames(d) = data$Cell_ID
+# 
+# 
+# cpm_d = apply(d, 2, function(c) {c=(c/sum(c))*1000000})
+# 
+# m = cpm_d[,1:30]
+# m[m<=1] <-0
+# m=as.data.frame(m)
+# 
+# m = melt(m)
+# m$value = log2(m$value)
+# m=subset(m, is.finite(value))
+# 
+# 
+# ggplot(m, aes(x=(value), color=variable ))+
+#   geom_density(aes(group=variable), alpha=0.5)+
+#   geom_density(aes(x=value))+
+#   theme_minimal()+xlab('log(TPM>1)')+ylab('Density')+xlim(-3,16)+theme(legend.position = 'none')
+# 
+# 
+# eg = colSums(cpm_d>1)
+# 
+# #embryo stem cells
+# data1 = LaMannoBrainData(which ='human-es' ,ensembl = T)
+# d1 = data1@assays@data$counts
+# colnames(d1) = data1$Cell_ID
+# 
+# cpm_d1 = apply(d1, 2, function(c) {c=(c/sum(c))*1000000})
+# m = cpm_d1[,2:31]
+# m[m<=1] <-0
+# m=as.data.frame(m)
+# 
+# m = melt(m)
+# m$value = log2(m$value)
+# m=subset(m, is.finite(value))
+# 
+# 
+# ggplot(m, aes(x=(value), color=variable ))+
+#   geom_density(aes(group=variable), alpha=0.5)+
+#   geom_density(aes(x=value))+
+#   theme_minimal()+xlab('log(TPM>1)')+ylab('Density')+xlim(-3,16)+theme(legend.position = 'none')
+# 
+# eg1 = colSums(cpm_d1>0)
+# 
+# 
+# #embryo ips
+# data3 = LaMannoBrainData(which ='human-ips' ,ensembl = T) 
+# d3 = data3@assays@data$counts
+# colnames(d3) = data3$Cell_ID
+# 
+# cpm_d3 <- apply(d3, 2, function(c) {c=(c/sum(c))*1000000})
+# 
+# m = cpm_d3[,2:31]
+# m[m<=1] <-0
+# m=as.data.frame(m)
+# 
+# m = melt(m)
+# m$value = log2(m$value)
+# m=subset(m, is.finite(value))
+# 
+# 
+# ggplot(m, aes(x=(value), color=variable ))+
+#   geom_density(aes(group=variable), alpha=0.5)+
+#   geom_density(aes(x=value))+
+#   theme_minimal()+xlab('log(TPM>1)')+ylab('Density')+xlim(-3,16)+theme(legend.position = 'none')
+# 
+# eg3 = colSums(cpm_d3>1)
 
 
 
