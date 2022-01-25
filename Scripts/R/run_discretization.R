@@ -133,7 +133,7 @@ time.taken <- end.time - start.time
 time_df <- data.frame("dataset"=dataset_name
                       ,"time_taken"=paste0(round(as.numeric(time.taken),4)
                                            ,attr(time.taken, "units")))
-write.table(time_df, file = paste0(OUTDIR, '/time_taken_', dataset_name, '.txt')
+write.table(time_df, file = paste0(OUTDIR, '/', dataset_name, '/time_taken.txt')
             , row.names = F
             , col.names = T
             , sep = "\t"
