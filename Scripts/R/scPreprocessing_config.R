@@ -12,8 +12,10 @@ library(ggplot2)
 library(ggpubr)
 library(ggsci)
 
-# 0.1 UTILS ----------
-names_to_column = function(mylist) {mapply(function(x,y){ x$sampleID=y; return(x)}, mylist, names(mylist), SIMPLIFY = F)}
+# 0.1 UTILS ===========
+names_to_column = function(mylist) {
+  mapply(function(x,y){ x$sampleID=y; return(x)}, mylist, names(mylist), SIMPLIFY = F)
+  }
 
 
 # 1.0 Functions for metrics ===========
@@ -44,7 +46,6 @@ mix_BIC = function ( mixM, mixture = T ) {
 }
 
 # 2.0 Functions for GMM ===========
-
 GMM_1 = function(x){
   x  = subset(x, !is.na(log_value) & is.finite(log_value) )
   
@@ -130,7 +131,6 @@ GMM_2 = function(x
   x$LogLik = normMix$loglik
   x$n_comp = 2
   
-  
   ordering=order(normMix$mu)
   x$mu = list(normMix$mu[ordering])
   x$sd = list(normMix$sigma[ordering])
@@ -196,105 +196,61 @@ mixture_information_criteria_for_eval = function(data,
   return(df)
 }
 
-
 # 3.0 Function for preprocessing ===========
-
-
-
 preprocessingModelSelection = function(filename, #matrix should be genes X cells ("ensembl_gene_id" column is allowed)
                                        DIR, #directory of inputfile
                                        OUTDIR, 
                                        NCORES, 
                                        nboot
-                                       ){
+                                       )
+{
   
   folder = strsplit(filename, '.rds')[[1]]
-  
   data = readRDS(file = paste0(DIR,filename))
-  
   data = data[, ! names(data) == 'ensembl_gene_id' ]
-  
   data[data<1] = 0 #filter on tpm counts 
-  
+
   m = Matrix( as.matrix(data), sparse = T)
-  
   dir.create(paste0(OUTDIR, folder))
   
-  
   # bootstrapping 
-  
+  mm.gwc <- list()
   for(i in 1:nboot){
-    
-    
     print(i)
+    mm.gwc[[i]] <- cbind.data.frame(type='GWC', mixture_information_criteria_for_eval(m, nc = NCORES))
+    mm.gwc[[i]]boot=i
     
-    mm.gwc =  cbind.data.frame(type='GWC', mixture_information_criteria_for_eval(m, nc = NCORES))
-    
-    mm.gwc$boot=i
-    
-    
-    saveRDS(mm.gwc, file=paste0(OUTDIR, folder, "/test_comp_boot_",i,"_", filename))
-    
+    saveRDS(mm.gwc[[i]], file=paste0(OUTDIR, folder, "/test_comp_boot_",i,"_", filename))
   }
   
-  #02_SELECTION 
-  #__ANALYSIS OF RESULTS and SELECTION 
-  
-  f  <- list.files(path=paste0(OUTDIR, folder),
-                   recursive=F,
-                   pattern="comp_boot",
-                   full.names=T)
-  
-  
+  # Analysis of results and selection
   DF = rbind.data.frame()
-  
-  for (i in f){
-    data=readRDS(i) 
-    df_means   = ldply(data$mu, function(c){rbind(c)})
-    df_sds     = ldply(data$sd, function(c){rbind(c)})
-    df_lambdas = ldply(data$lambda, function(c){rbind(c)})
+  for(data_i in mm.gwc) {
+    df_means   = ldply(data_i$mu, function(c){rbind(c)})
+    df_sds     = ldply(data_i$sd, function(c){rbind(c)})
+    df_lambdas = ldply(data_i$lambda, function(c){rbind(c)})
     
-    df= cbind(data[, c('BIC','sampleID', 'n_comp', 'boot')], df_means, df_sds, df_lambdas)
+    df = cbind(data_i[, c('BIC','sampleID', 'n_comp', 'boot')], df_means, df_sds, df_lambdas)
     
     DF = rbind.data.frame(DF, df)
-    
   } 
   
   colnames(DF)[5:10] = c('m1', 'm2',
                          's1', 's2',
                          'l1', 'l2')
   
-  
   #parameters for fit filtering 
-  
   DF$th1 = DF$m1+DF$s1
-  
-  
   DF$pass_fit2 = ifelse(DF$n_comp == 2 & DF$th1<DF$m2 & DF$l1 > 0.1 & DF$l2 > 0.1, T, F )
-  
   DF$selection = T
-  
   DF[which(DF$pass_fit2==F & DF$n_comp==2), 'selection'] <- F
   
   saveRDS(DF, file = paste0(OUTDIR, folder,"/DF_allParameters_boot",nboot,"_",filename))
   
   #select best model based on BIC value 
-  
-  
   res_BIC = subset(DF, selection == T) %>% dplyr::group_by(boot, sampleID)  %>% dplyr::slice_min(BIC)
-  
   res_BIC = as.data.frame(res_BIC)
-  
   res_BIC = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::mutate(mfs_model=names(which.max(table(n_comp))))
-  
   selection = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::slice_min(BIC) %>% dplyr::slice(1) #select fit with the best BIC
-  
   saveRDS(selection, file = paste0(OUTDIR,  folder,"/ParameterSuggestions_boot",nboot,"_",filename))
-
-  }
-
-
-
-
-
-
+}

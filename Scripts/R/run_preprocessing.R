@@ -1,16 +1,11 @@
 #!/usr/bin/env Rscript
+#
+# Run Preprocessing #
+#
+# 0. Resources ====
+args <- commandArgs(trailingOnly = TRUE)
 
-setwd('/scratchnet/cgb_epi/')
-
-# Src files/functions
-source("/hpcnfs/data/cgb_epi/scGSECA/Scripts/R/scGSECA_general_config.R")
-source("/hpcnfs/data/cgb_epi/scGSECA/Scripts/R/scPreprocessing_config.R")
-
-
-# Parse arguments 
-args=commandArgs(trailingOnly = TRUE)
-
-usage <- "preprocessing.R FILENAME DIR NCORES OUTDIR NBOOT"
+usage <- "run_preprocessing.R FILENAME DIR NCORES OUTDIR NBOOT"
 
 if(length(args)<5) {
   message("[!] Invalid argument parsing.")
@@ -18,33 +13,33 @@ if(length(args)<5) {
   quit(save = "no", status = 0, runLast = TRUE)
 }
 
+# Parse arguments 
+FILENAME = args[1]
+DIR      = args[2]
+NCORES   = args[3]
+OUTDIR   = args[4]
+NBOOT    = args[5]
 
+# Src files/functions
+source('Scripts/R/scGSECA_general_config.R')
+source('Scripts/R/scPreprocessing_config.R')
 
-FILENAME = arguments[1]
+# Input files pattern
+pattern_expression_match = '_TPM_proteincoding.rds'
 
-DIR = arguments[2]
-
-NCORES = arguments[3]
-
-OUTDIR = arguments[4]
-
-NBOOT = arguments[5]
-
+# 1. Run preprocessing =====
 start_time <- Sys.time()
-
-preprocessingModelSelection(filename = FILENAME, #matrix should be genes X cells ("ensembl_gene_id" column is allowed)
+preprocessingModelSelection(filename = FILENAME, # matrix should be genes X cells ("ensembl_gene_id" column is allowed)
                             DIR = DIR,
                             OUTDIR = OUTDIR, 
                             NCORES = NCORES, 
                             nboot = NBOOT)
 
-
-
+# 2. Save =====
 end_time <- Sys.time()
 time_taken = end_time - start_time
 
-dataset_name <- str_match(FILENAME, '_TPM_proteincoding.rds')[,1]
-
+dataset_name <- str_match(FILENAME, pattern_expression_match)[,1]
 time_df <- data.frame("dataset"= dataset_name
                       ,"time_taken" = paste0(round(as.numeric(time.taken),4)
                                            ,attr(time.taken, "units")))
