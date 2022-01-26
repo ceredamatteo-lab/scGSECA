@@ -7,7 +7,7 @@ args <- commandArgs(trailingOnly = TRUE)
 
 usage <- "run_preprocessing.R FILENAME OUTDIR NCORES NBOOT"
 
-if(length(args)<5) {
+if(length(args)<4) {
   message("[!] Invalid argument parsing.")
   message(usage)
   quit(save = "no", status = 0, runLast = TRUE)
