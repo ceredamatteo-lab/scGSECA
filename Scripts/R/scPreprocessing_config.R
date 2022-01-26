@@ -197,21 +197,21 @@ mixture_information_criteria_for_eval = function(data,
 }
 
 # 3.0 Function for preprocessing ===========
-preprocessingModelSelection = function(filename, #matrix should be genes X cells ("ensembl_gene_id" column is allowed)
-                                       DIR, #directory of inputfile
+preprocessingModelSelection = function(FILENAME, #matrix should be genes X cells ("ensembl_gene_id" column is allowed)
                                        OUTDIR, 
                                        NCORES, 
-                                       nboot
+                                       nboot,
+                                       pattern_expression_match = '_TPM_proteincoding.rds'
                                        )
 {
   
-  folder = strsplit(filename, '.rds')[[1]]
-  data = readRDS(file = paste0(DIR,filename))
-  data = data[, ! names(data) == 'ensembl_gene_id' ]
+  OUTDIR_DATASET <- paste0(OUTDIR,"/",gsub(pattern_expression_match, "", basename(FILENAME)))
+  data <- readRDS(file = FILENAME)
+  data <- data[, ! names(data) == 'ensembl_gene_id' ]
   data[data<1] = 0 #filter on tpm counts 
 
-  m = Matrix( as.matrix(data), sparse = T)
-  dir.create(paste0(OUTDIR, folder))
+  m <- Matrix( as.matrix(data), sparse = T)
+  if(!dir.exists(OUTDIR_DATASET)) dir.create(OUTDIR_DATASET)
   
   # bootstrapping 
   mm.gwc <- list()
@@ -220,7 +220,7 @@ preprocessingModelSelection = function(filename, #matrix should be genes X cells
     mm.gwc[[i]] <- cbind.data.frame(type='GWC', mixture_information_criteria_for_eval(m, nc = NCORES))
     mm.gwc[[i]]boot=i
     
-    saveRDS(mm.gwc[[i]], file=paste0(OUTDIR, folder, "/test_comp_boot_",i,"_", filename))
+    saveRDS(mm.gwc[[i]], file=paste0(OUTDIR_DATASET, "/test_comp_boot_",i,".rds"))
   }
   
   # Analysis of results and selection
@@ -245,12 +245,12 @@ preprocessingModelSelection = function(filename, #matrix should be genes X cells
   DF$selection = T
   DF[which(DF$pass_fit2==F & DF$n_comp==2), 'selection'] <- F
   
-  saveRDS(DF, file = paste0(OUTDIR, folder,"/DF_allParameters_boot",nboot,"_",filename))
+  saveRDS(DF, file = paste0(OUTDIR_DATASET, "/DF_allParameters_boot",nboot,".rds"))
   
   #select best model based on BIC value 
   res_BIC = subset(DF, selection == T) %>% dplyr::group_by(boot, sampleID)  %>% dplyr::slice_min(BIC)
   res_BIC = as.data.frame(res_BIC)
   res_BIC = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::mutate(mfs_model=names(which.max(table(n_comp))))
   selection = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::slice_min(BIC) %>% dplyr::slice(1) #select fit with the best BIC
-  saveRDS(selection, file = paste0(OUTDIR,  folder,"/ParameterSuggestions_boot",nboot,"_",filename))
+  saveRDS(selection, file = paste0(OUTDIR_DATASET, "/ParameterSuggestions_boot",nboot,".rds"))
 }

@@ -5,7 +5,7 @@
 # 0. Resources ====
 args <- commandArgs(trailingOnly = TRUE)
 
-usage <- "run_preprocessing.R FILENAME DIR NCORES OUTDIR NBOOT"
+usage <- "run_preprocessing.R FILENAME OUTDIR NCORES NBOOT"
 
 if(length(args)<5) {
   message("[!] Invalid argument parsing.")
@@ -15,10 +15,9 @@ if(length(args)<5) {
 
 # Parse arguments 
 FILENAME = args[1]
-DIR      = args[2]
+OUTDIR   = args[2]
 NCORES   = args[3]
-OUTDIR   = args[4]
-NBOOT    = args[5]
+NBOOT    = args[4]
 
 # Src files/functions
 source('Scripts/R/scGSECA_general_config.R')
@@ -29,11 +28,11 @@ pattern_expression_match = '_TPM_proteincoding.rds'
 
 # 1. Run preprocessing =====
 start_time <- Sys.time()
-preprocessingModelSelection(filename = FILENAME, # matrix should be genes X cells ("ensembl_gene_id" column is allowed)
-                            DIR = DIR,
-                            OUTDIR = OUTDIR, 
-                            NCORES = NCORES, 
-                            nboot = NBOOT)
+preprocessingModelSelection(filename = FILENAME  # matrix should be genes X cells ("ensembl_gene_id" column is allowed)
+                            , OUTDIR = OUTDIR
+                            , NCORES = NCORES
+                            , nboot = NBOOT
+                            , pattern_expression_match = pattern_expression_match)
 
 # 2. Save =====
 end_time <- Sys.time()
