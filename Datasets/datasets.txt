@@ -1,0 +1,13 @@
+dataset_id	dataset_name
+SRA275902	tonsil
+E-MTAB-3929	embryo1
+GSE84465	glioblastoma
+GSE99795	LNCaP
+GSE132044	PBMC
+GSE136447	embryo2
+GSE104276	brain
+E-MTAB-5061	pancreas1
+E-MTAB-6819	embryo3
+GSE93593	embryo4
+GSE81547	pancreas2
+E-MTAB-6678	embryo5
