@@ -8,7 +8,7 @@ SHELL:=/bin/bash
 .INTERMEDIATE:
 
 # Datasets 
-DATASETS_ID=brain embryo2
+DATASETS_ID=brain embryo2 embryo1
 
 # Paths and parameters 
 SGSECA_DIR=/hpcnfs/data/cgb_epi/scGSECA
@@ -37,18 +37,18 @@ all_discretization: $(ALL_DISCRETIZATION)
 	@echo done
 
 # Run preprocessing ---
-$(SUGGESTION_DIR)/%/ParameterSuggestions_boot10.rds: $(DATADIR)/%_TPM_proteincoding.rds
-	mkdir -p $(SUGGESTION_DIR)
-	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
-	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1
-	cd $(WORKDIR);\
-	./Scripts/R/run_preprocessing.R $< $(SUGGESTION_DIR) $(NCPU) $(NBOOT)
-
-# Run discretization ---
-$(OUTDIR)/%/discretized_mat_7EC.rds: $(DATADIR)/%_TPM_proteincoding.rds $(SUGGESTION_DIR)/%/ParameterSuggestions_boot10.rds
+$(SUGGESTION_DIR)/%/ParameterSuggestions_boot$(NBOOT).rds: $(DATADIR)/%_TPM_proteincoding.rds
 	mkdir -p `dirname $@`
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
-	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1
+	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
+	cd $(WORKDIR);\
+	./Scripts/R/run_preprocessing.R $< `dirname $@` $(NCPU) $(NBOOT)
+
+# Run discretization ---
+$(OUTDIR)/%/discretized_mat_7EC.rds: $(DATADIR)/%_TPM_proteincoding.rds $(SUGGESTION_DIR)/%/ParameterSuggestions_boot$(NBOOT).rds
+	mkdir -p `dirname $@`
+	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
+	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
 	cd $(WORKDIR);\
 	./Scripts/R/run_discretization.R $< $(word 2, $^) \
 	$(OUTDIR) $(NCPU)
