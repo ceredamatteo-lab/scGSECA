@@ -17,7 +17,10 @@ library(GenomicFeatures)
 txdb <- makeTxDbFromGFF(gtf,format="gtf")
 exons.list.per.gene <- exonsBy(txdb,by="gene")
 exonic.gene.sizes <- as.data.frame(sum(width(reduce(exons.list.per.gene))))
-exonic.gene.sizes = readRDS('/Volumes/Dexter/REFERENCES/exonic.gene.sizes_hg19.rds')
+
+#saveRDS(exonic.gene.sizes, '/Volumes/Dexter/REFERENCES/exonic.gene.sizes_hg19.rds')
+#exonic.gene.sizes = readRDS('/Volumes/Dexter/REFERENCES/exonic.gene.sizes_hg19.rds')
+
 exonic.gene.sizes$gene_id <- rownames(exonic.gene.sizes)
 
 intersection = intersect(exonic.gene.sizes$gene_id, reference$gene_id)
