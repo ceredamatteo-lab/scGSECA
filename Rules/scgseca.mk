@@ -8,38 +8,50 @@ SHELL:=/bin/bash
 .INTERMEDIATE:
 
 # Datasets 
-DATASETS_ID=E_MTAB_3929 GSE84465 GSE70580 E_GEOD_99795 GSE136447
+DATASETS_ID=brain embryo2
 
-# Paths
+# Paths and parameters 
 SGSECA_DIR=/hpcnfs/data/cgb_epi/scGSECA
 DATADIR=/scratchnet/cgb_epi/Data
-SUGGESTION_DIR=/scratchnet/cgb_epi/preprocessing_0122
+#SUGGESTION_DIR=/scratchnet/cgb_epi/preprocessing_0122
+SUGGESTION_DIR=/scratchnet/cgb_epi/preprocessing_0127
 OUTDIR=/scratchnet/cgb_epi/discretizations
 NCPU=8
-
+NBOOT=10
 WORKDIR=/hpcnfs/data/cgb_epi/scGSECA
 
 # Workflow
 all: all_discretization 
 
-# ---------- #
-# Processing # 
-# ---------- #
-# Run preprocessing ---
+# ------------- #
+# Normalization # 
+# ------------- #
+# TO DO
 
-# Run discretization ---
-ALL_DISCRETIZATION=$(addprefix $(OUTDIR)/discretized_bi_, $(addsuffix .rds,$(DATASETS_ID)))
-
-$(OUTDIR)/%/discretized_mat_7EC.rds: $(DATADIR)/%_TPM_proteincoding.rds
-	mkdir -p $(OUTDIR)
-	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
-	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
-	cd $(WORKDIR);\
-	./Scripts/R/run_discretization.R $< \
-	$(SUGGESTION_DIR)/$*/$*_TPM_proteincoding/$*_TPM_proteincoding/ParameterSuggestions_boot10_$*_TPM_proteincoding.rds \
-	$(OUTDIR) $(NCPU)
+# ---------- #
+# Processing #
+# ---------- #
+ALL_DISCRETIZATION=$(addprefix $(OUTDIR)/, $(addsuffix /discretized_mat_7EC.rds,$(DATASETS_ID)))
 
 all_discretization: $(ALL_DISCRETIZATION)
 	@echo done
 
+# Run preprocessing ---
+$(SUGGESTION_DIR)/%/ParameterSuggestions_boot10.rds: $(DATADIR)/%_TPM_proteincoding.rds
+	mkdir -p $(SUGGESTION_DIR)
+	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
+	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1
+	cd $(WORKDIR);\
+	./Scripts/R/run_preprocessing.R $< $(SUGGESTION_DIR) $(NCPU) $(NBOOT)
 
+# Run discretization ---
+$(OUTDIR)/%/discretized_mat_7EC.rds: $(DATADIR)/%_TPM_proteincoding.rds $(SUGGESTION_DIR)/%/ParameterSuggestions_boot10.rds
+	mkdir -p `dirname $@`
+	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
+	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1
+	cd $(WORKDIR);\
+	./Scripts/R/run_discretization.R $< $(word 2, $^) \
+	$(OUTDIR) $(NCPU)
+
+# Run gene set enrichment class analysis ---
+# TO DO

@@ -28,20 +28,20 @@ pattern_expression_match = '_TPM_proteincoding.rds'
 
 # 1. Run preprocessing =====
 start_time <- Sys.time()
-preprocessingModelSelection(filename = FILENAME  # matrix should be genes X cells ("ensembl_gene_id" column is allowed)
+preprocessingModelSelection(FILENAME = FILENAME  # matrix should be genes X cells ("ensembl_gene_id" column is allowed)
                             , OUTDIR = OUTDIR
                             , NCORES = NCORES
                             , nboot = NBOOT
                             , pattern_expression_match = pattern_expression_match)
 
 # 2. Save =====
-end_time <- Sys.time()
-time_taken = end_time - start_time
+end_time   <- Sys.time()
+time_taken <- end_time - start_time
 
-dataset_name <- str_match(FILENAME, pattern_expression_match)[,1]
-time_df <- data.frame("dataset"= dataset_name
-                      ,"time_taken" = paste0(round(as.numeric(time.taken),4)
-                                           ,attr(time.taken, "units")))
+dataset_name <- gsub(pattern_expression_match,"",basename(FILENAME))
+time_df      <- data.frame("dataset"= dataset_name
+                           ,"time_taken" = paste0(round(as.numeric(time_taken),4),attr(time_taken, "units")))
+
 write.table(time_df, file = paste0(OUTDIR, '/', dataset_name, '/time_taken.txt')
             , row.names = F
             , col.names = T

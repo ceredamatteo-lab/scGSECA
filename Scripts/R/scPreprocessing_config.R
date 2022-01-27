@@ -5,18 +5,12 @@ source("Scripts/R/scGSECA_general_config.R")
 
 # Libraries
 library(MASS)
-library(ggplot2)
 library(broom)
-library(hexbin)
-library(ggplot2)
-library(ggpubr)
-library(ggsci)
 
 # 0.1 UTILS ===========
 names_to_column = function(mylist) {
   mapply(function(x,y){ x$sampleID=y; return(x)}, mylist, names(mylist), SIMPLIFY = F)
   }
-
 
 # 1.0 Functions for metrics ===========
 mix_AIC = function ( mixM, mixture = T ) {
@@ -70,7 +64,7 @@ GMM_1 = function(x){
 }
 
 GMM_2 = function(x
-                 , iterations = 500 # max number of iterations to reach correct results
+                 , iterations = 10 # max number of iterations to reach correct results
                  , nm_k = 2
                  , nm_fast = TRUE
                  , nm_maxit = 10000
@@ -211,14 +205,14 @@ preprocessingModelSelection = function(FILENAME, #matrix should be genes X cells
   data[data<1] = 0 #filter on tpm counts 
 
   m <- Matrix( as.matrix(data), sparse = T)
-  if(!dir.exists(OUTDIR_DATASET)) dir.create(OUTDIR_DATASET)
+  if(!dir.exists(OUTDIR_DATASET)) dir.create(OUTDIR_DATASET, recursive=T)
   
   # bootstrapping 
   mm.gwc <- list()
   for(i in 1:nboot){
     print(i)
     mm.gwc[[i]] <- cbind.data.frame(type='GWC', mixture_information_criteria_for_eval(m, nc = NCORES))
-    mm.gwc[[i]]boot=i
+    mm.gwc[[i]]$boot=i
     
     saveRDS(mm.gwc[[i]], file=paste0(OUTDIR_DATASET, "/test_comp_boot_",i,".rds"))
   }
