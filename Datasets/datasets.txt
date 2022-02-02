@@ -1,13 +1,13 @@
-dataset_id	dataset_name
-SRA275902	tonsil
-E-MTAB-3929	embryo1
-GSE84465	glioblastoma
-GSE99795	LNCaP
-GSE132044	PBMC
-GSE136447	embryo2
-GSE104276	brain
-E-MTAB-5061	pancreas1
-E-MTAB-6819	embryo3
-GSE93593	embryo4
-GSE81547	pancreas2
-E-MTAB-6678	embryo5
+dataset_id	dataset_name	link
+SRA275902	tonsil	https://www.ncbi.nlm.nih.gov/geo/download/?acc=GSE70580&format=file
+E-MTAB-3929	embryo1	https://www.ebi.ac.uk/arrayexpress/files/E-MTAB-3929/E-MTAB-3929.processed.1.zip
+GSE84465	glioblastoma	https://ftp.ncbi.nlm.nih.gov/geo/series/GSE84nnn/GSE84465/suppl/GSE84465%5FGBM%5FAll%5Fdata%2Ecsv%2Egz
+GSE99795	LNCaP	https://ftp.ncbi.nlm.nih.gov/geo/series/GSE99nnn/GSE99795/suppl/GSE99795%5Fraw%2Etxt%2Egz
+GSE132044	PBMC	https://data.humancellatlas.org/explore/projects/88ec040b-8705-4f77-8f41-f81e57632f7d/project-matrices
+GSE136447	embryo2	https://ftp.ncbi.nlm.nih.gov/geo/series/GSE136nnn/GSE136447/suppl/GSE136447%5F555sample%5Fgene%5Fcount%5Fmatrix%2Etxt%2Egz
+GSE104276	brain	https://ftp.ncbi.nlm.nih.gov/geo/series/GSE104nnn/GSE104276/suppl/GSE104276%5Fall%5Fpfc%5F2394%5FUMI%5Fcount%5FNOERCC%2Exls%2Egz
+E-MTAB-5061	pancreas1	scRNAseq Bioconductor
+E-MTAB-6819	embryo3	scRNAseq Bioconductor
+GSE93593	embryo4	https://data.humancellatlas.org/explore/projects/2043c65a-1cf8-4828-a656-9e247d4e64f1
+GSE81547	pancreas2	https://data.humancellatlas.org/explore/projects/cddab57b-6868-4be4-806f-395ed9dd635a
+E-MTAB-6678	embryo5	https://www.ebi.ac.uk/arrayexpress/files/E-MTAB-6678/E-MTAB-6678.processed.1.zip
