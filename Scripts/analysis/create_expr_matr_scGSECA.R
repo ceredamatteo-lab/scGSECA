@@ -29,7 +29,7 @@ countToTpm2 = function(counts, effLen){
 
 fromCountsToTPMs  <- function(COUNTS, gene_encoding){
   
-  map = readRDS('/Volumes/Dexter/scGSECA/annotation/reference_hg19_GRCh37_proteincoding_lengths.rds')
+  map = readRDS('/hpcnfs/data/cgb_epi/scGSECA/annotation/reference_hg19_GRCh37_proteincoding_lengths.rds')
   
   if(gene_encoding == 'ENSEMBL'){
     intersection = intersect(rownames(COUNTS), map$gene_id_ensg)
