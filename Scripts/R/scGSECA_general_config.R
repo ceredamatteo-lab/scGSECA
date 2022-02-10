@@ -1025,24 +1025,25 @@ GSECA.ECmap = function( gseca
 # SR = success rate threshold
 # toprank = number of topranked gene sets
 # iphen =  phenotype lables ("CASE","CNTR")
-GSECA_executor_bimodals <- function( M
-                                     , L
-                                     , geneset
-                                     , symbol="ensembl_gene_id"
-                                     , sugg.list = sugg.list
-                                     , correction='fdr'
-                                     , p_adj_th = 0.1
-                                     , analysis = NULL
-                                     , outdir = NULL
-                                     , N.CORES = 3
-                                     , EMPIRICAL = F
-                                     , BOOTSTRP = F
-                                     , nsim = 100
-                                     , AS = 0.01
-                                     , PEMP    = 1
-                                     , SR   = 0.7
-                                     , toprank = 0
-                                     , iphen = c("CASE","CNTR")
+GSECA_executor <- function( M
+                           , L
+                           , model
+                           , geneset
+                           , symbol="ensembl_gene_id"
+                           , sugg.list = sugg.list
+                           , correction='fdr'
+                           , p_adj_th = 0.1
+                           , analysis = NULL
+                           , outdir = NULL
+                           , N.CORES = 3
+                           , EMPIRICAL = F
+                           , BOOTSTRP = F
+                           , nsim = 100
+                           , AS = 0.01
+                           , PEMP    = 1
+                           , SR   = 0.7
+                           , toprank = 0
+                           , iphen = c("CASE","CNTR")
 ){
   
   print.logo()
@@ -1054,7 +1055,23 @@ GSECA_executor_bimodals <- function( M
   geneset <- prepare_pl(geneset, expr)
   
   message("[*] GSECA running ...")
-  expr  = get_mixture_expr_class_bimodals(expr, sugg.list, ne_value = 0.01 , nc  = N.CORES )
+  
+  if(model == 1){
+    
+    source("Scripts/R/scGSECA_unimodal_config.R")
+    message("[**] Model expression profiles as unimodals ...")
+    
+    expr  = get_mixture_expr_class_gaussian(expr, ne_value = 0.01 , nc  = N.CORES )
+    
+  } else if (model == 2 ){
+    
+    source("Scripts/R/scGSECA_bimodal_config.R")
+    message("[**] Model expression profiles as bimodals ...")
+    
+    expr  = get_mixture_expr_class_bimodals(expr, sugg.list, ne_value = 0.01 , nc  = N.CORES )
+    
+  } else {stop("Invalid model. Model should be set to 1 (unimodal model) or 2 (bimodal model).")}
+  
   gcr   = new_gene_class_representation(expr, pl = geneset, correction = correction)
   gseca = GSECA(  pl=geneset, gcr, correction = correction )
   
