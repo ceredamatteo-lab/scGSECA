@@ -831,9 +831,9 @@ GSECA.ECmap = function( gseca
   toplot$gene_set = factor(toplot$gene_set, levels=gs_order)
   score$gene_set  = factor(score$gene_set, levels=gs_order)
   
-  ECmap  = dcast(data = toplot, gene_set~expr_class, value.var = 'p.adj' ); rownames(ECmap)  = ECmap[,1];  ECmap  = ECmap[,-1]
-  ECmap2 = dcast(data = toplot, gene_set~expr_class, value.var = 'delta' ); rownames(ECmap2) = ECmap2[,1]; ECmap2 = ECmap2[,-1]
-  ECmap3 = dcast(data = toplot, gene_set~expr_class, value.var = 'CASE.P' ); rownames(ECmap3) = ECmap3[,1]; ECmap3 = ECmap3[,-1]
+  ECmap  = reshape2::dcast(data = toplot, gene_set~expr_class, value.var = 'p.adj' ); rownames(ECmap)  = ECmap[,1];  ECmap  = ECmap[,-1]
+  ECmap2 = reshape2::dcast(data = toplot, gene_set~expr_class, value.var = 'delta' ); rownames(ECmap2) = ECmap2[,1]; ECmap2 = ECmap2[,-1]
+  ECmap3 = reshape2::dcast(data = toplot, gene_set~expr_class, value.var = 'CASE.P' ); rownames(ECmap3) = ECmap3[,1]; ECmap3 = ECmap3[,-1]
   # ECmap4 = dcast(data = toplot, gene_set~expr_class, value.var = 'CNTR.P' ); rownames(ECmap4) = ECmap4[,1]; ECmap4 = ECmap4[,-1]
   
   limits = range(abs(ECmap2))
