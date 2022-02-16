@@ -40,7 +40,7 @@ fromCountsToTPMs  <- function(COUNTS, gene_encoding){
     map = map[match(rownames(COUNTS), map$gene_id_ensg),]
     
     
-    tpm <- countToTpm2(counts = COUNTS , effLen = map[,'width']) 
+    tpm <- countToTpm2(counts = COUNTS , effLen = map[,'Length']) 
     tpm = cbind.data.frame(map$gene_id_ensg, tpm) ######
     
   } else if(gene_encoding == 'GENE_NAME'){
@@ -51,7 +51,7 @@ fromCountsToTPMs  <- function(COUNTS, gene_encoding){
     map = map[which(map$gene_name%in%intersection),]
     map = map[match(rownames(COUNTS), map$gene_name),]
     
-    tpm <- countToTpm2(counts = COUNTS , effLen = map[,'width']) 
+    tpm <- countToTpm2(counts = COUNTS , effLen = map[,'Length']) 
     
     tpm = cbind.data.frame(map$gene_id_ensg, tpm) #######
   } 
