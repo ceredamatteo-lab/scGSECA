@@ -1113,3 +1113,54 @@ GSECA_executor <- function( M
 
 
 
+
+# NORMALIZATION ====
+countToTpm2 <- function(counts, effLen){
+  tpms <- apply(counts, 2,
+                function(x,y) {
+                  rate <- log(x) - log(y)
+                  denom <- log(sum(exp(rate), na.rm = T))
+                  c <- exp(rate - denom + log(1e6))
+                  return(c)
+                }, y=effLen
+  )
+  return(tpms)
+}
+
+fromCountsToTPMs <- function(counts, path_map
+                             , gene_encoding = "ENSEMBL"){
+  
+  map = readRDS(path_map)
+  
+  if(gene_encoding == 'ENSEMBL'){
+    intersection = intersect(rownames(counts), map$gene_id_ensg)
+    counts = subset(counts, rownames(counts)%in%  intersection )
+    
+    
+    map = map[which(map$gene_id_ensg%in%intersection),]
+    map = map[match(rownames(counts), map$gene_id_ensg),]
+    
+    
+    tpm <- countToTpm2(counts = counts , effLen = map[,'length']) 
+    tpm = cbind.data.frame(map$gene_id_ensg, tpm) ######
+    
+  } else if(gene_encoding == 'GENE_NAME'){
+    intersection = intersect(rownames(counts), map$gene_name)
+    counts = subset(counts, rownames(counts)%in%  intersection )
+    
+    
+    map = map[which(map$gene_name%in%intersection),]
+    map = map[match(rownames(counts), map$gene_name),]
+    
+    tpm <- countToTpm2(counts = counts , effLen = map[,'length']) 
+    
+    tpm = cbind.data.frame(map$gene_id_ensg, tpm) #######
+  } 
+  else {
+    
+    print('No valid gene-encoding')
+    break()
+    }
+  
+  return(tpm)
+  }
