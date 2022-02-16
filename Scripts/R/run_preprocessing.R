@@ -24,7 +24,7 @@ source('Scripts/R/scGSECA_general_config.R')
 source('Scripts/R/scPreprocessing_config.R')
 
 # Input files pattern
-pattern_expression_match = '_TPM_proteincoding.rds'
+pattern_expression_match = '_TPM(_proteincoding)?.rds'
 
 # 1. Run preprocessing =====
 start_time <- Sys.time()

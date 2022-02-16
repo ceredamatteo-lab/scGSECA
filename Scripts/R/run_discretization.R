@@ -27,7 +27,7 @@ source('Scripts/R/scGSECA_bimodal_config.R')
 
 # Input files pattern
 # with TPM_filter ---
-pattern_expression_match = "Data/\\s*(.*?)\\s*_TPM_pro"
+pattern_expression_match = "Data/\\s*(.*?)\\s*_TPM"
 
 # Discretization parameters 
 NCLASS = 7

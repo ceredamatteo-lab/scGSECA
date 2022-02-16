@@ -195,7 +195,7 @@ preprocessingModelSelection = function(FILENAME, #matrix should be genes X cells
                                        OUTDIR, 
                                        NCORES, 
                                        nboot,
-                                       pattern_expression_match = '_TPM_proteincoding.rds'
+                                       pattern_expression_match = '_TPM(_proteincoding)?.rds'
                                        )
 {
   
