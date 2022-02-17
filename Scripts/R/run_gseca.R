@@ -1,0 +1,60 @@
+#!/usr/bin/env Rscript
+#
+# Run Gene Set Enrichment #
+#
+# 0. Resources ====
+args <- commandArgs(trailingOnly = TRUE)
+
+usage <- "run_gseca.R EXPRESSION METADATA FEATURE GENESET OUTDIR NCPU"
+
+if(length(args)<5) {
+  message("[!] Invalid argument parsing.")
+  message(usage)
+  quit(save = "no", status = 0, runLast = TRUE)
+}
+
+# Parse arguments 
+EXPRESSION = args[1]
+METADATA   = args[2]
+FEATURE    = args[3]
+GENESET    = args[4]
+OUTDIR     = args[5] 
+
+NCPU = args[6]
+
+# Src files/functions
+source('Scripts/R/scGSECA_general_config.R')
+
+# 1. Read data ====
+expr     <- readRDS(EXPRESSION)
+metadata <- read.delim(METADATA)
+geneset  <- read.gmt.file(GENESET)
+
+geneset  <- prepare_pl(geneset, expr$expr_class[[1]])
+# 2. Set contrast labels ====
+contrast_labels <- list()
+for(i in unique(metadata[,FEATURE])) {
+  L <- metadata[,FEATURE]
+  names(L) <- metadata[,"Sample"]
+  L[which(L==i)] <- "CASE"
+  L[which(L!="CASE")] <- "CNTR"
+  contrast_labels[[i]] <- L
+}
+
+# 3. Run GSECA ====
+contrast_res <- list()
+for(i in names(contrast_labels)) {
+  message(" -- processing: ",i)
+  expr$mixture_model$type <- contrast_labels[[i]][expr$mixture_model$SampleID]
+  gcr   <- new_gene_class_representation(r = expr, pl = geneset, correction='fdr')
+  gseca <- GSECA(pl=geneset, gcr, correction='fdr')
+  res <- unique(subset(gseca,sig)[,c("gene_set","AS")])
+  res <- res[order(res$AS),]
+  contrast_res[[i]] <- list("gcr"=gcr, "gseca"=gseca, "res"=res)
+}
+
+# 4. Save results ====
+gs_nm <- gsub("\\.gmt","",basename(GENESET))
+gs_nm <- gsub("\\.","_",gs_nm)
+outfile <- paste0(OUTDIR,"/contrast_res.",gs_nm,".",gsub("\\.","_",FEATURE),".rds")
+saveRDS(contrast_res, file=outfile)
