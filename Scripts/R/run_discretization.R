@@ -5,7 +5,7 @@
 # 0. Resources ====
 args <- commandArgs(trailingOnly = TRUE)
 
-usage <- "run_discretization.R DATASET SUGGESTION OUTDIR NCPU"
+usage <- "run_discretization.R DATASET SUGGESTION OUTDIR NCPU FILTER_THR"
 
 if(length(args)<4) {
   message("[!] Invalid argument parsing.")
@@ -19,6 +19,7 @@ SUGGESTION = args[2]
 OUTDIR     = args[3] 
 
 NCPU = args[4]
+FILTER_THR = args[5]
 
 # Src files/functions
 source('Scripts/R/scGSECA_general_config.R')
@@ -47,7 +48,9 @@ message(" Dataset: ",dataset_name)
 
 # Read expression matrix
 M <- readRDS(DATASET)
-M[M<1] <- 0 # Filter TPM > 1
+if(!is.na(FILTER_THR) && FILTER_THR!="NA" && !is.null(FILTER_THR) &&  FILTER_THR!="NULL"){
+  M[M<FILTER_THR] <- 0 # Filter TPM > 1  
+}
 M <- M[ , colSums(is.na(M)) == 0]
 
 # Read suggestions
