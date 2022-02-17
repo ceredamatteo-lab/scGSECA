@@ -103,8 +103,16 @@ discretized_matrix_bi <- get_discretized_matrix(expr_class = expr_class_bi)
 saveRDS(discretized_matrix_bi, paste0(OUTDIR, '/', dataset_name, '/discretized_mat_bi', NCLASS, 'EC.rds'))
 
 # 2. Save ====
-# Complete expression object 
+# Complete expression object
+expr_class_uni$mixture_model$mean2 <- NA
+expr_class_uni$mixture_model$st2 <- NA
+expr_class_uni$mixture_model$lambda2 <- NA
 
+expr_class <- list("expr_class"=c(expr_class_uni$expr_class,expr_class_bi$expr_class)
+                   ,"mixture_model"=rbind.data.frame(expr_class_uni$mixture_model[,colnames(expr_class_bi$mixture_model)]
+                                                     ,expr_class_bi$mixture_model))
+
+saveRDS(expr_class, paste0(OUTDIR, '/', dataset_name,'/expression_obj_', NCLASS, 'EC.rds'))
 # Complete discretized matrix
 nm_idx <- rownames(discretized_matrix_uni)
 discretized_matrix <- cbind(discretized_matrix_uni[nm_idx,],discretized_matrix_bi[nm_idx,])
