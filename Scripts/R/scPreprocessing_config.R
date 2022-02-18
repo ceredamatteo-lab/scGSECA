@@ -195,15 +195,20 @@ preprocessingModelSelection = function(FILENAME, #matrix should be genes X cells
                                        OUTDIR, 
                                        NCORES, 
                                        nboot,
-                                       pattern_expression_match = '_TPM(_proteincoding)?.rds'
-                                       )
+                                       pattern_expression_match = '_TPM(_proteincoding)?.rds',
+                                       use_filter=F,
+                                       filter_thr=1)
 {
   
   OUTDIR_DATASET <- paste0(OUTDIR,"/",gsub(pattern_expression_match, "", basename(FILENAME)))
   data <- readRDS(file = FILENAME)
   data <- data[, ! names(data) == 'ensembl_gene_id' ]
-  data[data<1] = 0 #filter on tpm counts 
-
+  
+  if(use_filter){
+    
+    data[data<filter_thr] = 0 #filter on tpm counts 
+  }
+  
   m <- Matrix( as.matrix(data), sparse = T)
   if(!dir.exists(OUTDIR_DATASET)) dir.create(OUTDIR_DATASET, recursive=T)
   
