@@ -5,7 +5,7 @@
 # 0. Resources ====
 args <- commandArgs(trailingOnly = TRUE)
 
-usage <- "run_simulateData.R RAW_DATA_FILENAME NORM_DATA_FILENAME OUTDIR"
+usage <- "run_simulateData.R RAW_DATA_FILENAME NORM_DATA_FILENAME OUTDIR "
 
 if(length(args)!= 3) {
   message("[!] Invalid argument parsing.")
@@ -14,9 +14,14 @@ if(length(args)!= 3) {
 }
 
 # Parse arguments 
-RAW_DATA_FILENAME = args[1]
+RAW_DATA_FILENAME    = args[1]
 NORM_DATA_FILENAME   = args[2]
-OUTDIR   = args[3]
+OUTDIR               = args[3]
+NCELLS               = args[4]
+B                    = args[5]
+P                    = args[6]
+G                    = args[7]
+FC                   = args[8]
 
 # Src files/functions
 source('Scripts/R/simData_scGSECA_config.R')
@@ -25,4 +30,9 @@ source('Scripts/R/simData_scGSECA_config.R')
 
 generateDatafromRealDataset(RAW_DATA_FILENAME = RAW_DATA_FILENAME  # matrix should be genes X cells ("ensembl_gene_id" column is allowed) 
                             , NORM_DATA_FILENAME = NORM_DATA_FILENAME # matrix should be genes X cells ("ensembl_gene_id" column is allowed)
-                            , OUTDIR = OUTDIR)
+                            , OUTDIR = OUTDIR
+                            , NCELLS = NCELLS
+                            , b = B   
+                            , p = P
+                            , g = G   
+                            , fc = FC)

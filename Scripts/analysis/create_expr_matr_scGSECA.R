@@ -89,7 +89,7 @@ devel = read.table('/Volumes/Dexter/Datasets/Smart-seq/E-MTAB-3929/counts.txt')
 tpm = fromCountsToTPMs(devel, path_map, gene_encoding = 'GENE_NAME')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
-#saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/development_TPM_proteincoding.rds')
+#saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/embryo1_TPM_proteincoding.rds')
 saveRDS(tpm, '/scratchnet/cgb_epi/Data/embryo1_TPM_proteincoding.rds')
 
 
@@ -98,7 +98,7 @@ prostate = readRDS('/Volumes/Dexter/Datasets/Smart-seq/E-GEOD-99795_prostate/pro
 tpm = fromCountsToTPMs(prostate, path_map, gene_encoding = 'ENSEMBL')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
-#saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/prostate_TPM_proteincoding.rds')
+#saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/LNCaP_TPM_proteincoding.rds')
 saveRDS(tpm, '/scratchnet/cgb_epi/Data/LNCaP_TPM_proteincoding.rds')
 
 

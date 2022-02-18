@@ -97,15 +97,20 @@ generate_DEG = function(ngenes, #number of genes
 
 generateDatafromRealDataset = function(RAW_DATA_FILENAME,
                                        NORM_DATA_FILENAME, 
-                                       OUTDIR){
+                                       OUTDIR, 
+                                       NCELLS, 
+                                       b,     
+                                       p,    
+                                       g,    
+                                       fc){
   
   #Parameters of the simulation 
   
-  NCELLS = c(300,3000, 30000)
-  b      = c(0.5, 0.25)
-  p      = c(25, 100)
-  g      = c(0.25, 0.5)
-  fc     = c(1.5, 2.5, 3.5)
+  # NCELLS = c(300,3000, 30000)
+  # b      = c(0.5, 0.25)
+  # p      = c(25, 100)
+  # g      = c(0.25, 0.5)
+  # fc     = c(1.5, 2.5, 3.5)
   
   # 1.Estimate parameters ==========
   
