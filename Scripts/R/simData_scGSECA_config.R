@@ -109,7 +109,7 @@ generateDatafromRealDataset = function(RAW_DATA_FILENAME,
   # NCELLS = c(300,3000, 30000)
   # b      = c(0.5, 0.25)
   # p      = c(25, 100)
-  # g      = c(0.25, 0.5)
+  # g      = c(0.25, 0.05)
   # fc     = c(1.5, 2.5, 3.5)
   
   # 1.Estimate parameters ==========
