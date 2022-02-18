@@ -5,9 +5,9 @@
 # 0. Resources ====
 args <- commandArgs(trailingOnly = TRUE)
 
-usage <- "run_simulateData.R RAW_DATA_FILENAME NORM_DATA_FILENAME OUTDIR "
+usage <- "run_simulateData.R RAW_DATA_FILENAME NORM_DATA_FILENAME OUTDIR NCELLS B P G FC"
 
-if(length(args)!= 3) {
+if(length(args)!= 8) {
   message("[!] Invalid argument parsing.")
   message(usage)
   quit(save = "no", status = 0, runLast = TRUE)
