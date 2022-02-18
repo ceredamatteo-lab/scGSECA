@@ -31,8 +31,8 @@ start_time <- Sys.time()
 preprocessingModelSelection(FILENAME = FILENAME  # matrix should be genes X cells ("ensembl_gene_id" column is allowed)
                             , OUTDIR = OUTDIR
                             , NCORES = NCORES
-                            , nboot = NBOOT
-                            , pattern_expression_match = pattern_expression_match)
+                            , nboot = NBOOT)
+                            #, pattern_expression_match = pattern_expression_match)
 
 # 2. Save =====
 end_time   <- Sys.time()
