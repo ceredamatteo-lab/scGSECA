@@ -22,6 +22,7 @@ if(length(args) == 2) {
 
 outfile_full <- gsub("\\.gene_length\\.tsv","\\.full\\.gene_length\\.tsv",outfile)
 outfile_rds <- gsub("\\.gene_length\\.tsv","\\.full\\.gene_length\\.rds",outfile)
+outfile_rds_protein <- gsub("\\.gene_length\\.tsv","\\.full\\.protein_coding\\.gene_length\\.rds",outfile)
 
 # 0. Resources ----
 library(GenomicFeatures)
@@ -51,6 +52,9 @@ annotation <- annotation[!grepl('_PAR_Y', annotation$gene_id),]
 
 message(" -- saving to: ", outfile_rds)
 saveRDS(annotation, file = outfile_rds)
+
+message(" -- saving to: ", outfile_rds_protein)
+saveRDS(subset(annotation,gene_type=="protein_coding"), file = outfile_rds_protein)
 # 4. Save ----
 length_df_full <- unique(annotation[,c("gene_id","gene_name","gene_id_ensg","gene_type","length")])
 
