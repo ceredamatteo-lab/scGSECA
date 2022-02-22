@@ -32,13 +32,31 @@ else
 	FILTER_THR=NA
 endif
 
+# Genome 
+GENOME?=hg19
+
 # Workflow
 all: all_discretization 
 
 # ------------- #
 # Normalization # 
 # ------------- #
-# TO DO
+ifeq ($(GENOME),hg19)
+ANNOTATION_MAP_PROTEIN?=annotation/reference_hg19_GRCh37_proteincoding_lengths.rds
+else
+ANNOTATION_MAP?=annotation/gencode_hsapiens_32.basic.annotation.full.protein_coding.gene_length.rds
+ANNOTATION_MAP_PROTEIN?=annotation/gencode_hsapiens_32.basic.annotation.full.protein_coding.gene_length.rds
+endif
+
+Datasets/%/TPM.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP)
+	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
+	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
+	Scripts/R/run_normalization.R $< $(word 2, $^) $@
+
+Datasets/%/TPM_proteincoding.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP_PROTEIN)
+	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
+	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
+	Scripts/R/run_normalization.R $< $(word 2, $^) $@
 
 # ---------- #
 # Processing #
