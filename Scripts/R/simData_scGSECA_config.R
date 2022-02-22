@@ -109,7 +109,7 @@ generateDatafromRealDataset = function(RAW_DATA_FILENAME,
   # NCELLS = c(300,3000, 30000)
   # b      = c(0.5, 0.25)
   # p      = c(25, 100)
-  # g      = c(0.25, 0.05)
+  # g      = c(0.25, 0.5)
   # fc     = c(1.5, 2.5, 3.5)
   
   # 1.Estimate parameters ==========
@@ -118,11 +118,13 @@ generateDatafromRealDataset = function(RAW_DATA_FILENAME,
   if(!dir.exists(OUTDIR_DATASET)) dir.create(OUTDIR_DATASET, recursive=T)
   
   data <- readRDS(file = RAW_DATA_FILENAME)
+  rownames(data) <- data$ensembl_gene_id
   data <- data[, ! names(data) == 'ensembl_gene_id' ]
   data= as.matrix(data)
   
   #norm_data = scran_normalization(data)
   norm_data <- readRDS(file = NORM_DATA_FILENAME)
+  rownames(norm_data) <- norm_data$ensembl_gene_id
   norm_data <- norm_data[, ! names(norm_data) == 'ensembl_gene_id' ]
   norm_data= as.matrix(norm_data)
   
