@@ -21,7 +21,8 @@ source('Scripts/R/scGSECA_general_config.R')
 setwd('~/Downloads/')
 
 
-path_map = 'annotation/reference_hg19_GRCh37_proteincoding_lengths.rds'
+path_map_hg19 = 'annotation/reference_hg19_GRCh37_proteincoding_lengths.rds'
+path_map_GRCh38 = 'annotation/gencode_hsapiens_32.basic.annotation.full.gene_length.rds'
 
 
 #+GSE84465 - glioblastoma ===================================
@@ -30,7 +31,7 @@ path_map = 'annotation/reference_hg19_GRCh37_proteincoding_lengths.rds'
 
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE84465/raw_counts.csv', header = T, sep = '')
 
-tpm = fromCountsToTPMs(matrix, path_map, gene_encoding = 'GENE_NAME')
+tpm = fromCountsToTPMs(matrix, path_map_hg19, gene_encoding = 'GENE_NAME')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/gbm_TPM_proteincoding.rds')
@@ -47,7 +48,7 @@ saveRDS(tpm, '/scratchnet/cgb_epi/Data/gbm_TPM_proteincoding.rds')
 
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/SRA275902/raw_counts.csv', header = T, sep = '')
 
-tpm = fromCountsToTPMs(matrix, path_map, gene_encoding = 'GENE_NAME')
+tpm = fromCountsToTPMs(matrix, path_map_hg19, gene_encoding = 'GENE_NAME')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/tonsil_TPM_proteincoding.rds')
@@ -61,7 +62,7 @@ devel = read.table('/Volumes/Dexter/Datasets/Smart-seq/E-MTAB-3929/counts.txt')
 
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/E-MTAB-3929/raw_counts.csv')
 
-tpm = fromCountsToTPMs(matrix, path_map, gene_encoding = 'GENE_NAME')
+tpm = fromCountsToTPMs(matrix, path_map_hg19, gene_encoding = 'GENE_NAME')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/embryo1_TPM_proteincoding.rds')
@@ -75,7 +76,7 @@ saveRDS(tpm, '/scratchnet/cgb_epi/Data/embryo1_TPM_proteincoding.rds')
 
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE99795/raw_counts.csv')
 
-tpm = fromCountsToTPMs(matrix, path_map, gene_encoding = 'ENSEMBL')
+tpm = fromCountsToTPMs(matrix, path_map_hg19, gene_encoding = 'ENSEMBL')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/LNCaP_TPM_proteincoding.rds')
@@ -93,7 +94,7 @@ saveRDS(tpm, '/scratchnet/cgb_epi/Data/LNCaP_TPM_proteincoding.rds')
 
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE93593/raw_counts.csv')
 
-tpm <- fromCountsToTPMs(matrix, path_map, 'GENE_NAME')
+tpm <- fromCountsToTPMs(matrix, path_map_hg19, 'GENE_NAME')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/embryo4_TPM_proteincoding.rds')
@@ -130,7 +131,7 @@ saveRDS(tpm, '/scratchnet/cgb_epi/Data/embryo4_TPM_proteincoding.rds')
 
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE81547/raw_counts.csv')
 
-tpm <- fromCountsToTPMs(matrix, path_map, 'GENE_NAME')
+tpm <- fromCountsToTPMs(matrix, path_map_hg19, 'GENE_NAME')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/pancreas2_TPM_proteincoding.rds')
@@ -154,7 +155,7 @@ saveRDS(tpm, '/scratchnet/cgb_epi/Data/pancreas2_TPM_proteincoding.rds')
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/E-MTAB-6819/raw_counts.csv')
 meta = read.table('/hpcnfs/data/cgb_epi/scGSECA/Datasets/E-MTAB-6819/metadata.txt', sep="\t")
 
-tpm <- fromCountsToTPMs(matrix, path_map, 'ENSEMBL')
+tpm <- fromCountsToTPMs(matrix, path_map_GRCh38, 'ENSEMBL')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/embryo3_QCpass_TPM_proteincoding.rds')
@@ -173,7 +174,7 @@ saveRDS(tpm, '/scratchnet/cgb_epi/Data/embryo3_QCpass_TPM_proteincoding.rds')
 
 data = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE136447/raw_counts.csv')
 
-tpm <- fromCountsToTPMs(data, path_map, 'ENSEMBL')
+tpm <- fromCountsToTPMs(data, path_map_GRCh38, 'ENSEMBL')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/embryo2_TPM_proteincoding.rds')
@@ -194,7 +195,7 @@ matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE104276/raw_counts.cs
 meta = read.table('/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE104276/metadata.txt', sep="\t")
 
 
-tpm <- fromCountsToTPMs(matrix, path_map, 'GENE_NAME')
+tpm <- fromCountsToTPMs(matrix, path_map_hg19, 'GENE_NAME')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/brain_TPM_proteincoding.rds')
@@ -227,7 +228,7 @@ saveRDS(tpm, '/scratchnet/cgb_epi/Data/brain_TPM_proteincoding.rds')
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE132044/raw_counts.csv')
 
 
-tpm <- fromCountsToTPMs(matrix, path_map, 'ENSEMBL')
+tpm <- fromCountsToTPMs(matrix, path_map_GRCh38, 'ENSEMBL')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/PBMC_smarts2_TPM_proteincoding.rds')
@@ -262,7 +263,7 @@ saveRDS(tpm, '/scratchnet/cgb_epi/Data/PBMC_smarts2_TPM_proteincoding.rds')
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/E-MTAB-5061/raw_counts.csv')
 meta = read.table('/hpcnfs/data/cgb_epi/scGSECA/Datasets/E-MTAB-5061/metadata.txt', sep="\t")
 
-tpm <- fromCountsToTPMs(matrix, path_map, 'ENSEMBL')
+tpm <- fromCountsToTPMs(matrix, path_map_hg19, 'ENSEMBL')
 
 colnames(tpm)[1] = 'ensembl_gene_id'
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/pancreas1_QCpass_TPM_proteincoding.rds')
@@ -277,7 +278,7 @@ saveRDS(tpm, '/scratchnet/cgb_epi/Data/pancreas1_QCpass_TPM_proteincoding.rds')
 #write.csv(d[,2:ncol(d)], '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/embryo5_raw_counts.csv' )
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/E-MTAB-6678/raw_counts.csv')
 
-tpm <- fromCountsToTPMs(matrix, path_map, 'ENSEMBL')
+tpm <- fromCountsToTPMs(matrix, path_map_GRCh38, 'ENSEMBL')
 colnames(tpm)[1] = 'ensembl_gene_id'
 
 #saveRDS(tpm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/embryo5_TPM_proteincoding.rds')
