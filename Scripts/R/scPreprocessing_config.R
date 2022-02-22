@@ -207,7 +207,7 @@ preprocessingModelSelection = function(FILENAME, #matrix should be genes X cells
   data <- data[, ! names(data) == 'ensembl_gene_id' ]
   
   if(use_filter){
-    
+    message(" -- filtering, threshold = ", filter_thr)
     data[data<filter_thr] = 0 #filter on tpm counts 
   }
   

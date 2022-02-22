@@ -27,14 +27,12 @@ source('Scripts/R/scGSECA_unimodal_config.R')
 source('Scripts/R/scGSECA_bimodal_config.R')
 
 # Input files pattern
-# with TPM_filter ---
-pattern_expression_match = "Data/\\s*(.*?)\\s*_TPM"
 
 # Discretization parameters 
 NCLASS = 7
 nclass_uni = paste0('Class',NCLASS,'_gaussian')
 nclass_bi  = paste0('Class',NCLASS,'_bimodals')
-ne_value   = 0.01
+
 # 1. Discretize data ================================================
 
 # Required: M expression matrix (first column gene names), 
@@ -42,9 +40,10 @@ ne_value   = 0.01
 # Be aware to check if cells are in the same order !!!!
 
 start.time <- Sys.time()
-dataset_name <- str_match(DATASET, pattern_expression_match)[,2]
-dataset_name <- unlist(str_split(dataset_name,'_'))[1]
+dataset_name <- basename(dirname(DATASET))
 message(" Dataset: ",dataset_name)
+
+if(!dir.exists(OUTDIR)) dir.create(OUTDIR, recursive=T)
 
 # Read expression matrix
 M <- readRDS(DATASET)
@@ -72,14 +71,13 @@ expr_uni <- get_expression_dataset(M = M_uni
                                    , annot = NULL)
 # Expression class
 expr_class_uni <- get_mixture_expr_class_gaussian(expr_uni
-                                                  , ne_value = ne_value
                                                   , nClass = nclass_uni
                                                   , ncor = NCPU)
 
-saveRDS(expr_class_uni, paste0(OUTDIR, '/', dataset_name, '/expression_obj_uni', NCLASS, 'EC.rds'))
+saveRDS(expr_class_uni, paste0(OUTDIR, '/expression_obj_uni', NCLASS, 'EC.rds'))
 # Discretized matrix
 discretized_matrix_uni <- get_discretized_matrix(expr_class = expr_class_uni)
-saveRDS(discretized_matrix_uni, paste0(OUTDIR, '/', dataset_name, '/discretized_mat_uni', NCLASS, 'EC.rds'))
+saveRDS(discretized_matrix_uni, paste0(OUTDIR, '/discretized_mat_uni', NCLASS, 'EC.rds'))
 
 # 1.2 BIMODALS ====
 message('Discretize BIMODAL EXPRESSION PROFILES')
@@ -96,14 +94,13 @@ expr_bi <- get_expression_dataset(M = M_bi
 # Expression class
 expr_class_bi  <- get_mixture_expr_class_bimodals(expr_bi
                                                   , sugg_bi
-                                                  , ne_value = ne_value
                                                   , nClass = nclass_bi
                                                   , ncor = NCPU)
 
-saveRDS(expr_class_bi, paste0(OUTDIR, '/', dataset_name,'/expression_obj_bi', NCLASS, 'EC.rds'))
+saveRDS(expr_class_bi, paste0(OUTDIR, '/expression_obj_bi', NCLASS, 'EC.rds'))
 # Discretized matrix
 discretized_matrix_bi <- get_discretized_matrix(expr_class = expr_class_bi)
-saveRDS(discretized_matrix_bi, paste0(OUTDIR, '/', dataset_name, '/discretized_mat_bi', NCLASS, 'EC.rds'))
+saveRDS(discretized_matrix_bi, paste0(OUTDIR, '/discretized_mat_bi', NCLASS, 'EC.rds'))
 
 # 2. Save ====
 # Complete expression object
@@ -115,11 +112,11 @@ expr_class <- list("expr_class"=c(expr_class_uni$expr_class,expr_class_bi$expr_c
                    ,"mixture_model"=rbind.data.frame(expr_class_uni$mixture_model[,colnames(expr_class_bi$mixture_model)]
                                                      ,expr_class_bi$mixture_model))
 
-saveRDS(expr_class, paste0(OUTDIR, '/', dataset_name,'/expression_obj_', NCLASS, 'EC.rds'))
+saveRDS(expr_class, paste0(OUTDIR, '/expression_obj_', NCLASS, 'EC.rds'))
 # Complete discretized matrix
 nm_idx <- rownames(discretized_matrix_uni)
 discretized_matrix <- cbind(discretized_matrix_uni[nm_idx,],discretized_matrix_bi[nm_idx,])
-saveRDS(discretized_matrix, paste0(OUTDIR, '/', dataset_name, '/discretized_mat_', NCLASS, 'EC.rds'))
+saveRDS(discretized_matrix, paste0(OUTDIR, '/discretized_mat_', NCLASS, 'EC.rds'))
 
 # Save elapsed time
 end.time   <- Sys.time()
@@ -127,7 +124,7 @@ time.taken <- end.time - start.time
 time_df <- data.frame("dataset"=dataset_name
                       ,"time_taken"=paste0(round(as.numeric(time.taken),4)
                                            ,attr(time.taken, "units")))
-write.table(time_df, file = paste0(OUTDIR, '/', dataset_name, '/time_taken.txt')
+write.table(time_df, file = paste0(OUTDIR, '/time_taken.txt')
             , row.names = F
             , col.names = T
             , sep = "\t"
