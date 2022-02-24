@@ -194,6 +194,8 @@ generateDatafromRealDataset = function(RAW_DATA_FILENAME,
                                                         condition_name = "cond_B")
       
       
+      
+      
       ## STEP 4: Run simulation ========
       message("[*] STEP 4: Run simulation")
       
@@ -209,46 +211,5 @@ generateDatafromRealDataset = function(RAW_DATA_FILENAME,
     }
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 

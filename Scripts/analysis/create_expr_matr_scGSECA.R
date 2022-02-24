@@ -28,6 +28,7 @@ path_map_GRCh38 = 'annotation/gencode_hsapiens_32.basic.annotation.full.gene_len
 #+GSE84465 - glioblastoma ===================================
 
 #matrix = read.csv('/Volumes/Dexter/Datasets/Smart-seq/GBM_darmanis2017/GSE84465_GBM_All_data.csv', header = T, sep = '')
+#write.csv(matrix, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/gbm_raw_counts.csv' )
 
 matrix = read.csv('/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE84465/raw_counts.csv', header = T, sep = '')
 
