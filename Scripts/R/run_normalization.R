@@ -5,10 +5,10 @@
 # 0. Resources ====
 args <- commandArgs(trailingOnly = TRUE)
 
-usage <- "run_normalization.R COUNTS MAP OUTFILE"
+usage <- "run_normalization.R COUNTS MAP OUTFILE GENE_ENCODING"
 
 # Parse arguments 
-if(length(args) <3) {
+if(length(args) <4) {
   message("[!] Invalid argument parsing.")
   message(usage)
   quit(save = "no", status = 0, runLast = TRUE)
@@ -17,9 +17,10 @@ if(length(args) <3) {
 # Src files/functions
 source('Scripts/R/scGSECA_general_config.R')
 
-path_counts <- as.character(args[1])
-path_map    <- as.character(args[2])
-outfile     <- as.character(args[3])
+path_counts   <- as.character(args[1])
+path_map      <- as.character(args[2])
+outfile       <- as.character(args[3])
+gene_encoding <- as.character(args[4])
 
 # 1. Read and normalize ----
 counts <- read.csv(path_counts, header = T, row.names = 1)
@@ -27,7 +28,7 @@ map <- readRDS(path_map)
 
 tpm <- fromCountsToTPMs(counts = counts
                         , path_map = path_map
-                        , gene_encoding = 'GENE_NAME')
+                        , gene_encoding = gene_encoding)
 
 colnames(tpm)[1] <- 'ensembl_gene_id'
 
