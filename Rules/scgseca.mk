@@ -54,12 +54,12 @@ endif
 Datasets/%/TPM.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP)
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \
-	Scripts/R/run_normalization.R $< $(word 2, $^) $@
+	Scripts/R/run_normalization.R $< $(word 2, $^) $@ $(GENE_ENCODING) 
 
 Datasets/%/TPM_proteincoding.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP_PROTEIN)
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \
-	Scripts/R/run_normalization.R $< $(word 2, $^) $@
+	Scripts/R/run_normalization.R $< $(word 2, $^) $@ $(GENE_ENCODING)
 
 # ---------- #
 # Processing #
