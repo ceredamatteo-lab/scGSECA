@@ -34,6 +34,9 @@ endif
 
 # Genome 
 GENOME?=hg19
+GENE_ENCODING?=GENE_NAME
+
+CONDA_ENV?=/hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1
 
 # Workflow
 all: all_discretization 
@@ -50,12 +53,12 @@ endif
 
 Datasets/%/TPM.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP)
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
-	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
+	conda activate $(CONDA_ENV); \
 	Scripts/R/run_normalization.R $< $(word 2, $^) $@
 
 Datasets/%/TPM_proteincoding.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP_PROTEIN)
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
-	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
+	conda activate $(CONDA_ENV); \
 	Scripts/R/run_normalization.R $< $(word 2, $^) $@
 
 # ---------- #
@@ -70,7 +73,7 @@ all_discretization: $(ALL_DISCRETIZATION)
 $(SUGGESTION_DIR_BASE)/%/$(DIR_SUFFIX)/preprocessing/ParameterSuggestions_boot$(NBOOT).rds: $(DATADIR)/%/$(INPUT)
 	mkdir -p `dirname $@`
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
-	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
+	conda activate $(CONDA_ENV); \
 	cd $(SGSECA_DIR);\
 	./Scripts/R/run_preprocessing.R $< $(SUGGESTION_DIR_BASE)/$*/$(DIR_SUFFIX) $(NCPU) $(NBOOT) $(FILTER_THR)
 
@@ -79,7 +82,7 @@ $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/discretized_mat_7EC.rds: $(DATADIR
 																	   $(SUGGESTION_DIR_BASE)/%/$(DIR_SUFFIX)/preprocessing/ParameterSuggestions_boot$(NBOOT).rds
 	mkdir -p `dirname $@`
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
-	conda activate /hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1; \
+	conda activate $(CONDA_ENV); \
 	cd $(SGSECA_DIR);\
 	./Scripts/R/run_discretization.R $< $(word 2, $^) \
 	`dirname $@` $(NCPU) $(FILTER_THR)
