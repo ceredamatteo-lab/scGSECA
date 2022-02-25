@@ -9,3 +9,4 @@ SHELL:=/bin/bash
 include Rules/datasets.mk
 include Rules/annotation.mk
 include Rules/scgseca.mk
+include Rules/results.mk
