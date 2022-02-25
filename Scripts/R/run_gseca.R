@@ -5,7 +5,7 @@
 # 0. Resources ====
 args <- commandArgs(trailingOnly = TRUE)
 
-usage <- "run_gseca.R EXPRESSION METADATA FEATURE GENESET OUTDIR NCPU"
+usage <- "run_gseca.R EXPRESSION METADATA FEATURE GENESET OUTPUT NCPU"
 
 if(length(args)<5) {
   message("[!] Invalid argument parsing.")
@@ -18,7 +18,7 @@ EXPRESSION = args[1]
 METADATA   = args[2]
 FEATURE    = args[3]
 GENESET    = args[4]
-OUTDIR     = args[5] 
+OUTPUT     = args[5] 
 
 NCPU = args[6]
 
@@ -26,14 +26,29 @@ NCPU = args[6]
 source('Scripts/R/scGSECA_general_config.R')
 
 # 1. Read data ====
+message(" -- reading: ",EXPRESSION)
 expr     <- readRDS(EXPRESSION)
+message(" -- reading: ",METADATA)
 metadata <- read.delim(METADATA)
-geneset  <- read.gmt.file(GENESET)
+
+message(" -- reading: ",GENESET)
+if(grepl("\\.gmt$",GENESET)) {
+  geneset  <- read.gmt.file(GENESET)  
+} else if(grepl("\\.rds$",GENESET)) {
+  geneset  <- readRDS(GENESET)  
+}
 
 geneset  <- prepare_pl(geneset, expr$expr_class[[1]])
 # 2. Set contrast labels ====
 contrast_labels <- list()
-for(i in unique(metadata[,FEATURE])) {
+contrast_features <- unique(metadata[,FEATURE])
+
+if(length(contrast_features)==2) {
+  # don't repeat if n phenotype labels = 2
+  contrast_features <- contrast_features[1] 
+}
+
+for(i in contrast_features) {
   L <- metadata[,FEATURE]
   names(L) <- metadata[,"Sample"]
   L[which(L==i)] <- "CASE"
@@ -54,7 +69,12 @@ for(i in names(contrast_labels)) {
 }
 
 # 4. Save results ====
-gs_nm <- gsub("\\.gmt","",basename(GENESET))
+gs_nm <- gsub("\\.(gmt|rds)$|","",basename(GENESET))
 gs_nm <- gsub("\\.","_",gs_nm)
-outfile <- paste0(OUTDIR,"/contrast_res.",gs_nm,".",gsub("\\.","_",FEATURE),".rds")
+if(grepl("\\.rds$",OUTPUT)) {
+  outfile <- OUTPUT
+} else {
+  outfile <- paste0(OUTPUT,"/contrast_res.",gs_nm,".",gsub("\\.","_",FEATURE),".rds")
+}
+message(" -- saving results to: ", outfile)
 saveRDS(contrast_res, file=outfile)

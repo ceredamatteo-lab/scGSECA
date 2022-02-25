@@ -7,9 +7,10 @@ SHELL:=/bin/bash
 .SECONDARY:
 .INTERMEDIATE:
 
+CONDA_ENV?=/hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1
+
 # Datasets 
-# DATASETS_ID=brain embryo2 embryo1
-DATASETS_ID=GSE136447
+DATASETS_ID=GSE136447 E-MTAB-6819
 
 # Paths and parameters 
 SGSECA_DIR=/hpcnfs/data/cgb_epi/scGSECA
@@ -36,7 +37,8 @@ endif
 GENOME?=hg19
 GENE_ENCODING?=GENE_NAME
 
-CONDA_ENV?=/hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1
+# Gene set analysis
+METADATA_FEATURE?=metadata_feature
 
 # Workflow
 all: all_discretization 
@@ -51,12 +53,12 @@ ANNOTATION_MAP?=annotation/gencode_hsapiens_32.basic.annotation.full.protein_cod
 ANNOTATION_MAP_PROTEIN?=annotation/gencode_hsapiens_32.basic.annotation.full.protein_coding.gene_length.rds
 endif
 
-Datasets/%/TPM.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP)
+$(DATADIR)/%/TPM.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP)
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \
 	Scripts/R/run_normalization.R $< $(word 2, $^) $@ $(GENE_ENCODING) 
 
-Datasets/%/TPM_proteincoding.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP_PROTEIN)
+$(DATADIR)/%/TPM_proteincoding.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_MAP_PROTEIN)
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \
 	Scripts/R/run_normalization.R $< $(word 2, $^) $@ $(GENE_ENCODING)
@@ -78,8 +80,8 @@ $(SUGGESTION_DIR_BASE)/%/$(DIR_SUFFIX)/preprocessing/ParameterSuggestions_boot$(
 	./Scripts/R/run_preprocessing.R $< $(SUGGESTION_DIR_BASE)/$*/$(DIR_SUFFIX) $(NCPU) $(NBOOT) $(FILTER_THR)
 
 # Run discretization ---
-$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/discretized_mat_7EC.rds: $(DATADIR)/%/$(INPUT) \
-																	   $(SUGGESTION_DIR_BASE)/%/$(DIR_SUFFIX)/preprocessing/ParameterSuggestions_boot$(NBOOT).rds
+$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/expression_obj_7EC.rds: $(DATADIR)/%/$(INPUT) \
+																	  $(SUGGESTION_DIR_BASE)/%/$(DIR_SUFFIX)/preprocessing/ParameterSuggestions_boot$(NBOOT).rds
 	mkdir -p `dirname $@`
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \
@@ -87,22 +89,22 @@ $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/discretized_mat_7EC.rds: $(DATADIR
 	./Scripts/R/run_discretization.R $< $(word 2, $^) \
 	`dirname $@` $(NCPU) $(FILTER_THR)
 
+$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/discretized_mat_7EC.rds: $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/expression_obj_7EC.rds
+	@echo done
+
 # Run gene set enrichment class analysis ---
-# TO DO
+ALL_GSECA=$(addprefix $(OUTDIR_BASE)/, $(addsuffix /$(DIR_SUFFIX)/contrast_res_done, $(DATASETS_ID)))
 
+all_gseca: $(ALL_GSECA)
+	@echo done
 
-# ------- #
-# Results #
-# ------- #
-$(SUGGESTION_DIR_BASE)/densities_protein_coding.pdf: Scripts/analysis/explore-results_assignments.R
-	source /hpcnfs/data/epi/ref/miniconda3/etc/profile.d/conda.sh; \
-	conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=/hpcnfs/data/epi/ref/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\
-	Rscript --vanilla $< $(SUGGESTION_DIR_BASE) $(DATADIR) protein_coding
-
-$(SUGGESTION_DIR_BASE)/densities_whole_transcriptome.pdf: Scripts/analysis/explore-results_assignments.R
-	source /hpcnfs/data/epi/ref/miniconda3/etc/profile.d/conda.sh; \
-	conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=/hpcnfs/data/epi/ref/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\
-	Rscript --vanilla $< $(SUGGESTION_DIR_BASE) $(DATADIR) whole_transcriptome
-
-
-
+$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/contrast_res_done: $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/expression_obj_7EC.rds \
+												  $(DATADIR)/%/metadata.txt \
+												  $(DATADIR)/%/pl.gmt
+	mkdir -p `dirname $@`
+	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
+	conda activate $(CONDA_ENV); \
+	cd $(SGSECA_DIR);\
+	./Scripts/R/run_gseca.R $< $(word 2, $^) $(METADATA_FEATURE) \
+	$(word 3, $^) `dirname $@` $(NCPU)
+	date > $@
