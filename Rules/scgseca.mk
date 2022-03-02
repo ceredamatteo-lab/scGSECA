@@ -1,6 +1,6 @@
 # ------------- #
 # Configuration #
-# --------------#
+# ------------- #
 SHELL:=/bin/bash
 
 .PHONY: all_discretization
@@ -100,7 +100,7 @@ all_gseca: $(ALL_GSECA)
 
 $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/contrast_res_done: $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/expression_obj_7EC.rds \
 												  $(DATADIR)/%/metadata.txt \
-												  $(DATADIR)/%/pl.gmt
+												  $(DATADIR)/%/pl_markers.rds
 	mkdir -p `dirname $@`
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \

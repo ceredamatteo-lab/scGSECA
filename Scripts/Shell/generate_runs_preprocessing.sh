@@ -19,8 +19,7 @@ cat <<EOT > "${WORKDIR}/runs/${matrix}.sh"
 #PBS -j oe
 #PBS -q workq
 
-OUTDIR="${WORKDIR}/${matrix}/"
-DIR="/scratchnet/cgb/SC/cgb_epi/Data/"
+OUTDIR="${WORKDIR}/"
 NCOR=28
 BOOT=10
 
