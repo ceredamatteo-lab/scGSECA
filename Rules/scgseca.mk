@@ -38,7 +38,7 @@ GENOME?=hg19
 GENE_ENCODING?=GENE_NAME
 
 # Gene set analysis
-METADATA_FEATURE?=metadata_feature
+METADATA_FEATURE?=metadata_features
 
 # Workflow
 all: all_discretization 
