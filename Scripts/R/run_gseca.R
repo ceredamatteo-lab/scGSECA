@@ -29,7 +29,7 @@ source('Scripts/R/scGSECA_general_config.R')
 message(" -- reading: ",EXPRESSION)
 expr     <- readRDS(EXPRESSION)
 message(" -- reading: ",METADATA)
-metadata <- read.delim(METADATA, sep=' ')
+metadata <- read.delim(METADATA)
 
 message(" -- reading: ",GENESET)
 if(grepl("\\.gmt$",GENESET)) {
