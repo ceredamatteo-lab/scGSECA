@@ -39,6 +39,8 @@ GENE_ENCODING?=GENE_NAME
 
 # Gene set analysis
 METADATA_FEATURE?=metadata_features
+GENESET?=pl_markers.rds
+
 
 # Workflow
 all: all_discretization 
@@ -100,7 +102,7 @@ all_gseca: $(ALL_GSECA)
 
 $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/contrast_res_done: $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/expression_obj_7EC.rds \
 												  $(DATADIR)/%/metadata.txt \
-												  $(DATADIR)/%/pl_markers.rds
+												  $(DATADIR)/%/$(GENESET)
 	mkdir -p `dirname $@`
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \

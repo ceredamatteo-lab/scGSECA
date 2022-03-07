@@ -122,6 +122,21 @@ generateDatafromRealDataset = function(RAW_DATA_FILENAME,
   data <- data[, ! names(data) == 'ensembl_gene_id' ]
   data= as.matrix(data)
   
+  #new version ++++++
+  data = read.csv(RAW_DATA_FILENAME, header = T, row.names = 1)
+  
+  norm_data <- readRDS(file = NORM_DATA_FILENAME)
+  
+  data = data[rownames(norm_data),]
+  rownames(data) <- norm_data$ensembl_gene_id
+  data = as.matrix(data)
+  
+  rownames(norm_data) <- norm_data$ensembl_gene_id
+  norm_data <- norm_data[, ! names(norm_data) == 'ensembl_gene_id' ]
+  norm_data = as.matrix(norm_data)
+  
+  #end new version+++
+  
   #norm_data = scran_normalization(data)
   norm_data <- readRDS(file = NORM_DATA_FILENAME)
   rownames(norm_data) <- norm_data$ensembl_gene_id
