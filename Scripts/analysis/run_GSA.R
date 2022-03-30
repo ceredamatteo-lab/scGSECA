@@ -2,7 +2,7 @@
 #run thus cript in the dataset specific folder
 args <- commandArgs(trailingOnly = TRUE)
 
-usage <- "run_GSA.R NCORES"
+usage <- "run_GSA.R NCORES OUTDIR"
 
 if(length(args)<3) {
   message("[!] Invalid argument parsing.")
@@ -26,18 +26,19 @@ library(limma)
 
 # Parse arguments 
 NCORES   = args[1]
+OUTDIR   = args[2]
 
-exp.mat = readRDS('TPM_proteincoding.rds')
-signatures =  readRDS('pl.rds')
+exp.mat = readRDS(paste0(OUTDIR,'/TPM_proteincoding.rds'))
+signatures =  readRDS(paste0(OUTDIR,'pl.rds'))
 m = exp.mat[,2:ncol(exp.mat)]
 
-metadata = read.delim('metadata.txt')
+metadata = read.delim(paste0(OUTDIR,'metadata.txt'))
 metadata$metadata_features = factor(metadata$metadata_features, levels = c('normal', 'FC'))
 mod <- model.matrix(~ 1 + metadata$metadata_features)
 
-wd = getwd()
+#wd = getwd()
 
-sim_name = tail(unlist(strsplit(wd, '/')), n=1)
+sim_name = tail(unlist(strsplit(OUTDIR, '/')), n=1)
 
 
 
@@ -51,12 +52,12 @@ cells_rankings <- AUCell_buildRankings(as.matrix(m), nCores = NCORES)
 cells_AUC <- AUCell_calcAUC(signatures, cells_rankings)
 AUC = getAUC(cells_AUC)
 
-saveRDS(AUC, paste0('GSA/AUCell_', sim_name,'.rds'))
+saveRDS(AUC, paste0(OUTDIR,'/GSA/AUCell_', sim_name,'.rds'))
 
 fit <- lmFit(AUC, mod)
 fit <- eBayes(fit)
 tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01)
-saveRDS(tt, paste0('GSA/AUCell_enrichments_lmFit_', sim_name,'.rds'))
+saveRDS(tt, paste0(OUTDIR, '/GSA/AUCell_enrichments_lmFit_', sim_name,'.rds'))
 
 end_time   <- Sys.time()
 time_taken <- end_time - start_time
@@ -64,7 +65,7 @@ time_taken <- end_time - start_time
 time_df   <- data.frame("dataset"= sim_name
                         ,"time_taken" = paste0(round(as.numeric(time_taken),4),attr(time_taken, "units")))
 
-write.table(time_df, file ='GSA/time_taken_AUCell.txt'
+write.table(time_df, file = paste0(OUTDIR,'/GSA/time_taken_AUCell.txt')
             , row.names = F
             , col.names = T
             , sep = "\t"
@@ -78,7 +79,7 @@ w = apply(AUC, 1, function(g){
 res = do.call(rbind.data.frame, w)
 colnames(res) = c('FC_AUC', 'p.value')
 res = subset(res, p.value <= 0.01)
-saveRDS(res, paste0('GSA/AUCell_enrichments_wilcox_', sim_name,'.rds'))
+saveRDS(res, paste0(OUTDIR,'/GSA/AUCell_enrichments_wilcox_', sim_name,'.rds'))
 
 
 
@@ -93,13 +94,13 @@ u.scores <- ScoreSignatures_UCell(m, features = signatures, ncores = NCORES)
 
 u.scores = t(u.scores) 
 
-saveRDS(u.scores, paste0('GSA/UCell_', sim_name,'.rds'))
+saveRDS(u.scores, paste0(OUTDIR,'/GSA/UCell_', sim_name,'.rds'))
 
 
 fit <- lmFit(u.scores, mod)
 fit <- eBayes(fit)
 tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01)
-saveRDS(tt, paste0('GSA/UCell_enrichments_lmFit_', sim_name,'.rds'))
+saveRDS(tt, paste0(OUTDIR,'/GSA/UCell_enrichments_lmFit_', sim_name,'.rds'))
 
 
 end_time   <- Sys.time()
@@ -108,7 +109,7 @@ time_taken <- end_time - start_time
 time_df      <- data.frame("dataset"= sim_name
                            ,"time_taken" = paste0(round(as.numeric(time_taken),4),attr(time_taken, "units")))
 
-write.table(time_df, file = 'GSA/time_taken_UCell.txt'
+write.table(time_df, file = paste0(OUTDIR,'/GSA/time_taken_UCell.txt')
             , row.names = F
             , col.names = T
             , sep = "\t"
@@ -124,7 +125,7 @@ w = apply(u.scores, 1, function(g){
 res = do.call(rbind.data.frame, w)
 colnames(res) = c('FC_UCell', 'p.value')
 res = subset(res, p.value <= 0.01)
-saveRDS(res, paste0('GSA/UCell_enrichments_wilcox_', sim_name,'.rds'))
+saveRDS(res, paste0(OUTDIR,'/GSA/UCell_enrichments_wilcox_', sim_name,'.rds'))
 
 
 
@@ -135,12 +136,12 @@ start_time <- Sys.time()
 
 set.seed(123)
 gsva.es <- gsva(as.matrix(log2(m)), signatures, verbose=FALSE, parallel.sz = NCORES)
-saveRDS(gsva.es, paste0('GSA/GSVA_', sim_name,'.rds'))
+saveRDS(gsva.es, paste0(OUTDIR,'/GSA/GSVA_', sim_name,'.rds'))
 
 fit <- lmFit(gsva.es, mod)
 fit <- eBayes(fit)
 tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01)
-saveRDS(tt, paste0('GSA/GSVA_enrichments_lmFit_', sim_name,'.rds'))
+saveRDS(tt, paste0(OUTDIR,'/GSA/GSVA_enrichments_lmFit_', sim_name,'.rds'))
 
 
 end_time   <- Sys.time()
@@ -149,7 +150,7 @@ time_taken <- end_time - start_time
 time_df      <- data.frame("dataset"= sim_name
                            ,"time_taken" = paste0(round(as.numeric(time_taken),4),attr(time_taken, "units")))
 
-write.table(time_df, file = 'GSA/time_taken_GSVA.txt'
+write.table(time_df, file = paste0(OUTDIR,'/GSA/time_taken_GSVA.txt')
             , row.names = F
             , col.names = T
             , sep = "\t"
@@ -163,12 +164,12 @@ start_time <- Sys.time()
 
 set.seed(123)
 ssgsea.es <- gsva(as.matrix(log2(m)), signatures, method = 'ssgsea', verbose=FALSE, parallel.sz=NCORES)
-saveRDS(ssgsea.es, paste0('GSA/ssGSEA_', sim_name,'.rds'))
+saveRDS(ssgsea.es, paste0(OUTDIR,'/GSA/ssGSEA_', sim_name,'.rds'))
 
 fit <- lmFit(ssgsea.es, mod)
 fit <- eBayes(fit)
 tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01)
-saveRDS(tt, paste0('GSA/ssGSEA_enrichments_lmFit_', sim_name,'.rds'))
+saveRDS(tt, paste0(OUTDIR,'/GSA/ssGSEA_enrichments_lmFit_', sim_name,'.rds'))
 
 
 end_time   <- Sys.time()
@@ -177,7 +178,7 @@ time_taken <- end_time - start_time
 time_df      <- data.frame("dataset"= sim_name
                            ,"time_taken" = paste0(round(as.numeric(time_taken),4),attr(time_taken, "units")))
 
-write.table(time_df, file = 'GSA/time_taken_ssGSEA.txt'
+write.table(time_df, file = paste0(OUTDIR,'/GSA/time_taken_ssGSEA.txt')
             , row.names = F
             , col.names = T
             , sep = "\t"
