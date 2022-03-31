@@ -4,7 +4,7 @@ args <- commandArgs(trailingOnly = TRUE)
 
 usage <- "run_GSA.R NCORES OUTDIR"
 
-if(length(args)<3) {
+if(length(args)<2) {
   message("[!] Invalid argument parsing.")
   message(usage)
   quit(save = "no", status = 0, runLast = TRUE)
@@ -28,11 +28,13 @@ library(limma)
 NCORES   = args[1]
 OUTDIR   = args[2]
 
+NCORES=as.numeric(NCORES)
+
 exp.mat = readRDS(paste0(OUTDIR,'/TPM_proteincoding.rds'))
-signatures =  readRDS(paste0(OUTDIR,'pl.rds'))
+signatures =  readRDS(paste0(OUTDIR,'/pl.rds'))
 m = exp.mat[,2:ncol(exp.mat)]
 
-metadata = read.delim(paste0(OUTDIR,'metadata.txt'))
+metadata = read.delim(paste0(OUTDIR,'/metadata.txt'))
 metadata$metadata_features = factor(metadata$metadata_features, levels = c('normal', 'FC'))
 mod <- model.matrix(~ 1 + metadata$metadata_features)
 
@@ -48,7 +50,7 @@ sim_name = tail(unlist(strsplit(OUTDIR, '/')), n=1)
 start_time <- Sys.time()
 
 set.seed(123)
-cells_rankings <- AUCell_buildRankings(as.matrix(m), nCores = NCORES)
+cells_rankings <- AUCell_buildRankings(as.matrix(m), nCores = NCORES, plotStats = F)
 cells_AUC <- AUCell_calcAUC(signatures, cells_rankings)
 AUC = getAUC(cells_AUC)
 
@@ -135,7 +137,7 @@ saveRDS(res, paste0(OUTDIR,'/GSA/UCell_enrichments_wilcox_', sim_name,'.rds'))
 start_time <- Sys.time()
 
 set.seed(123)
-gsva.es <- gsva(as.matrix(log2(m)), signatures, verbose=FALSE, parallel.sz = NCORES)
+gsva.es <- gsva(as.matrix(log2(m+0.0001)), signatures, verbose=FALSE, parallel.sz = NCORES)
 saveRDS(gsva.es, paste0(OUTDIR,'/GSA/GSVA_', sim_name,'.rds'))
 
 fit <- lmFit(gsva.es, mod)
@@ -163,7 +165,7 @@ write.table(time_df, file = paste0(OUTDIR,'/GSA/time_taken_GSVA.txt')
 start_time <- Sys.time()
 
 set.seed(123)
-ssgsea.es <- gsva(as.matrix(log2(m)), signatures, method = 'ssgsea', verbose=FALSE, parallel.sz=NCORES)
+ssgsea.es <- gsva(as.matrix(log2(m+0.0001)), signatures, method = 'ssgsea', verbose=FALSE, parallel.sz=NCORES)
 saveRDS(ssgsea.es, paste0(OUTDIR,'/GSA/ssGSEA_', sim_name,'.rds'))
 
 fit <- lmFit(ssgsea.es, mod)
