@@ -80,7 +80,9 @@ w = apply(AUC, 1, function(g){
 
 res = do.call(rbind.data.frame, w)
 colnames(res) = c('FC_AUC', 'p.value')
-res = subset(res, p.value <= 0.01)
+res$p.adj = p.adjust(res$p.value, "BH")
+res = subset(res, p.adj <= 0.01)
+
 saveRDS(res, paste0(OUTDIR,'/GSA/AUCell_enrichments_wilcox_', sim_name,'.rds'))
 
 
@@ -126,7 +128,9 @@ w = apply(u.scores, 1, function(g){
 
 res = do.call(rbind.data.frame, w)
 colnames(res) = c('FC_UCell', 'p.value')
-res = subset(res, p.value <= 0.01)
+res$p.adj = p.adjust(res$p.value, "BH")
+res = subset(res, p.adj <= 0.01)
+
 saveRDS(res, paste0(OUTDIR,'/GSA/UCell_enrichments_wilcox_', sim_name,'.rds'))
 
 
