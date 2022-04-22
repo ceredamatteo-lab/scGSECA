@@ -1,3 +1,4 @@
+#!/usr/bin/env Rscript
 args <- commandArgs(trailingOnly = TRUE)
 
 usage <- "run_gseca.R EXPRESSION METADATA FEATURE GENESET OUTPUT NCPU nsim"
