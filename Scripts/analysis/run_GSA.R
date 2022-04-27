@@ -35,7 +35,7 @@ signatures =  readRDS(paste0(OUTDIR,'/pl.rds'))
 m = exp.mat[,2:ncol(exp.mat)]
 
 metadata = read.delim(paste0(OUTDIR,'/metadata.txt'))
-metadata$metadata_features = factor(metadata$metadata_features, levels = c('normal', 'FC'))
+metadata$metadata_features = factor(metadata$metadata_features, levels = c('CNTR', 'CASE'))
 mod <- model.matrix(~ 1 + metadata$metadata_features)
 
 #wd = getwd()
