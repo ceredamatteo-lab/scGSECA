@@ -45,7 +45,8 @@ contrast_features <- unique(metadata[,FEATURE])
 
 if(length(contrast_features)==2) {
   # don't repeat if n phenotype labels = 2
-  contrast_features <- contrast_features[1] 
+  #contrast_features <- contrast_features[1] 
+  contrast_features <- levels(contrast_features)[1] 
 }
 
 for(i in contrast_features) {
