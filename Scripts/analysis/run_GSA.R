@@ -58,7 +58,7 @@ saveRDS(AUC, paste0(OUTDIR,'/GSA/AUCell_', sim_name,'.rds'))
 
 fit <- lmFit(AUC, mod)
 fit <- eBayes(fit)
-tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01)
+tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01, number = Inf)
 saveRDS(tt, paste0(OUTDIR, '/GSA/AUCell_enrichments_lmFit_', sim_name,'.rds'))
 
 end_time   <- Sys.time()
@@ -103,7 +103,7 @@ saveRDS(u.scores, paste0(OUTDIR,'/GSA/UCell_', sim_name,'.rds'))
 
 fit <- lmFit(u.scores, mod)
 fit <- eBayes(fit)
-tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01)
+tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01, number = Inf)
 saveRDS(tt, paste0(OUTDIR,'/GSA/UCell_enrichments_lmFit_', sim_name,'.rds'))
 
 
@@ -146,7 +146,7 @@ saveRDS(gsva.es, paste0(OUTDIR,'/GSA/GSVA_', sim_name,'.rds'))
 
 fit <- lmFit(gsva.es, mod)
 fit <- eBayes(fit)
-tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01)
+tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01, number = Inf)
 saveRDS(tt, paste0(OUTDIR,'/GSA/GSVA_enrichments_lmFit_', sim_name,'.rds'))
 
 
@@ -174,7 +174,7 @@ saveRDS(ssgsea.es, paste0(OUTDIR,'/GSA/ssGSEA_', sim_name,'.rds'))
 
 fit <- lmFit(ssgsea.es, mod)
 fit <- eBayes(fit)
-tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01)
+tt <- topTable(fit, adjust.method = 'BH', p.value = 0.01, number = Inf)
 saveRDS(tt, paste0(OUTDIR,'/GSA/ssGSEA_enrichments_lmFit_', sim_name,'.rds'))
 
 
