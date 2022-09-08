@@ -270,3 +270,119 @@ generateSimulationData_UD( NORM_DATA_FILENAME = simulated_tpm,
                            p = ps,
                            g = gammas, 
                            fc = fcs)
+
+
+
+
+
+#Simulations with additional dropouts events ==========
+
+setwd('/hpcnfs/data/cgb_epi/scGSECA')
+source('/hpcnfs/data/cgb_epi/scGSECA/Scripts/R/scPreprocessing_config.R') 
+
+generateSimulationData_UD_drop = function(RAW_DATA, 
+                                     PROB,
+                                     SEED,
+                                     OUTDIR, 
+                                     NCELLS, 
+                                     b,     
+                                     p,    
+                                     g,    
+                                     fc){
+  
+  
+  for (n in NCELLS){ #iteration over the number of simulated cells 
+    
+    message("[*] Read counts")
+    
+    #counts <- readRDS(file = RAW_DATA_FILENAME)
+    counts = RAW_DATA[,1:n]
+    
+    
+    for (prob in PROB){
+       
+      message(paste0("[*] PROB: ", prob))
+      
+      #10 realizations
+      for (seed in SEED){
+        
+        message(paste0("[*] SEED: ", seed))
+        
+        set.seed(seed = seed)
+        
+        message("[*] Add zeroes")
+        
+        drop = apply(counts, c(1,2) , function(ev) {
+          if (ev !=0 ) { ev = rbinom(1, 1, prob = prob)* ev } else ev})
+        
+        
+        data = fromCountsToTPMs(drop,'annotation/reference_hg19_GRCh37_proteincoding_lengths.rds', gene_encoding = 'ENSEMBL')
+        gene_popularity = rowSums(data[,2:ncol(data)]>0)
+        gene_expression = rowMeans(data[,2:ncol(data)])
+        
+        gene_ranking = data.frame(gene = data$`map$gene_id_ensg`, popularity = gene_popularity, expression = gene_expression)
+        gene_ranking = gene_ranking[with(gene_ranking, order(-popularity, expression)), ]
+        gene_ranking_nonZero = subset(gene_ranking, popularity>=10)
+        
+        ## STEP 2:Load or create gene sets ==
+        message("[*] Create gene sets")
+        
+        simulation_parameters = expand.grid(b, p, g, fc)
+        
+        for(i in 1:nrow(simulation_parameters)){
+          
+          alt_data = data
+          
+          parameter_set = simulation_parameters[i,]
+          
+          attributes(parameter_set) <- NULL
+          
+          beta = parameter_set[[1]]
+          P = parameter_set[[2]]
+          gamma = parameter_set[[3]]
+          FC = parameter_set[[4]]
+          
+          
+          
+          OUTDIR_simulation <- paste0(OUTDIR, "/beta",beta,"_gamma",gamma,"_p",P,"_fc", FC,'_n',n, "_P",P,"_PROB", prob,'_seed', seed)
+          if(!dir.exists(OUTDIR_simulation)) dir.create(OUTDIR_simulation, recursive=T)
+          
+          if(!file.exists(paste0(OUTDIR_simulation,"/genes.Rdata"))) {
+            generate_DEG_popularity_UD(parameter_set, OUTDIR_simulation, ranking = gene_ranking_nonZero)
+            
+            
+            load(paste0(OUTDIR_simulation,'/genes.Rdata'))
+            no_fc_end = round(n/2)+1
+            fc_start = round(n/2)+2
+            alt_data[(alt_data$`map$gene_id_ensg`%in%DE_UP),fc_start:n+1] = alt_data[(alt_data$`map$gene_id_ensg`%in%DE_UP),fc_start:n+1]*FC
+            alt_data[(alt_data$`map$gene_id_ensg`%in%DE_DOWN),2:no_fc_end] = alt_data[(alt_data$`map$gene_id_ensg`%in%DE_DOWN),2:no_fc_end]*FC
+            colnames(alt_data) = c('ensembl_gene_id', paste0('normal_',1:round(n/2)), paste0('FC_',(round(n/2)+1):n))
+            saveRDS(alt_data, paste0(OUTDIR_simulation,'/TPM_proteincoding.rds'))
+            
+            metadata = data.frame(Sample = colnames(alt_data)[2:ncol(alt_data)], metadata_features = c(rep('normal', round(n/2)), rep('FC', round(n/2))))
+            write.table(metadata,file = paste0(OUTDIR_simulation,'/metadata.txt'), quote = FALSE, row.names = F, sep = '\t')
+            rm(alt_data)
+            
+            
+          }
+        }
+      }
+    }
+}}
+    
+ 
+sim_count_copula = readRDS(file = '/scratchnet/cgb_epi/scGSECA/Results/GSE93593/simulations_debug/D24/DATA/scDesign2_counts_result_noAlterations_10k_nozeroes.rds')
+   
+generateSimulationData_UD_drop(RAW_DATA = sim_count_copula, 
+                               PROB = c(0.80, 0.70), #c(0.95, 0.90),
+                               SEED = c(1:10),
+                               OUTDIR = '/scratchnet/cgb_epi/scGSECA/Results/GSE93593/simulations_debug/D24/SIM_UD_all_positive/DROPOUTS',
+                               NCELLS = 1000, 
+                               b = c(0.05, 0.25), 
+                               p = 100,
+                               g = c(0.25, 0.5),
+                               fc = c(1.5, 2, 2.5, 3))   
+    
+
+
+
