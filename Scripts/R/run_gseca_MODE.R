@@ -7,6 +7,8 @@ args <- commandArgs(trailingOnly = TRUE)
 
 usage <- "run_gseca.R EXPRESSION METADATA FEATURE GENESET OUTPUT MODE NCPU"
 
+validmode <- "MODE should be set to \'1vsrest\' or \'1vs1\'"
+
 if(length(args)<6) {
   message("[!] Invalid argument parsing.")
   message(usage)
@@ -21,6 +23,13 @@ GENESET    = args[4]
 OUTPUT     = args[5] 
 
 MODE = args[6] 
+
+if(MODE!="1vsrest" &  MODE!="1vs1") {
+  message("[!] Invalid MODE argument.")
+  message(validmode)
+  quit(save = "no", status = 0, runLast = TRUE)
+}
+
 
 NCPU = args[7]
 
@@ -45,7 +54,7 @@ geneset  <- prepare_pl(geneset, expr$expr_class[[1]])
 contrast_labels <- list()
 contrast_features <- unique(metadata[,FEATURE])
 
-if (MODE=='one_vs_res'){
+if (MODE=='1vsrest'){
 
 if(length(contrast_features)==2) {
   # don't repeat if n phenotype labels = 2
