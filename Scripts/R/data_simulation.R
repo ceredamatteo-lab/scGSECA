@@ -374,7 +374,7 @@ generateSimulationData_UD_drop = function(RAW_DATA,
 sim_count_copula = readRDS(file = '/scratchnet/cgb_epi/scGSECA/Results/GSE93593/simulations_debug/D24/DATA/scDesign2_counts_result_noAlterations_10k_nozeroes.rds')
    
 generateSimulationData_UD_drop(RAW_DATA = sim_count_copula, 
-                               PROB = c(0.80, 0.70), #c(0.95, 0.90),
+                               PROB = c(0.2, 0.5), #c(0.80, 0.70, 0.95, 0.90),
                                SEED = c(1:10),
                                OUTDIR = '/scratchnet/cgb_epi/scGSECA/Results/GSE93593/simulations_debug/D24/SIM_UD_all_positive/DROPOUTS',
                                NCELLS = 1000, 
