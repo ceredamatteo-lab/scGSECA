@@ -248,6 +248,31 @@ setwd('/scratchnet/cgb_epi/scGSECA/Results/GSE93593/simulations_debug/D24/')
 saveRDS(simulated_tpm, './DATA/tpm_scDesign2_noAlterations_10k_nozeroes.rds')
 
 
+#randomGSs for noALT =================
+setwd("/scratchnet/cgb_epi/scGSECA/Results/GSE93593/simulations_debug/D24/SIMULAZIONI_NUOVE")
+
+t300 = readRDS('noAlt300/TPM_proteincoding.rds')
+
+genes = rownames(t300)
+
+set.seed(51294)
+for(i in 1:5){
+  pl = vector(mode = 'list', length = 500)
+  names(pl) = paste0('GS', 1:500)
+  pl = lapply(pl, function(x){x = sample(genes, size = 25, replace = T)})
+  
+  saveRDS(pl, paste0('/scratchnet/cgb_epi/scGSECA/Results/GSE93593/simulations_debug/D24/SIMULAZIONI_NUOVE/random_GSs_', i, '.rds'))
+  }
+
+set.seed(51294)
+for(i in 6:10){
+  pl = vector(mode = 'list', length = 500)
+  names(pl) = paste0('GS', 1:500)
+  pl = lapply(pl, function(x){x = sample(genes, size = 100, replace = T)})
+  
+  saveRDS(pl, paste0('/scratchnet/cgb_epi/scGSECA/Results/GSE93593/simulations_debug/D24/SIMULAZIONI_NUOVE/random_GSs_', i, '.rds'))
+  }
+
 
 #STEP3_add_alterations ==========
 
