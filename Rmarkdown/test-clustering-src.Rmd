@@ -1,0 +1,211 @@
+---
+title: "Test clustering src"
+author: "A. Lauria"
+date: "7/28/2022"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = T, results = "hide", warning=FALSE)
+```
+
+#
+# Test clustering src
+#
+
+# 0. Resources
+```{r Resources, message=FALSE, warning=FALSE}
+library(utilsRtools)
+library(cluster)
+library(mclust)
+library(microbenchmark)
+library(RNAseqRtools)
+
+source("../Scripts/R/scGSECA_clustering_config.R")
+
+# paths
+path_discretized_mat = "/hpcnfs/data/cgb_epi/scGSECA/Results/GSE136447/protein_coding/discretization/discretized_mat_7EC.rds"
+path_metadata = "/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE136447/metadata.txt"
+
+path_results = "../Results/GSE136447/protein_coding/clustering"
+
+if(!dir.exists(path_results)) dir.create(path_results, recursive = T)
+
+# parameters
+n_hvg = 2000
+n_pcs = 50
+perplexity = 20
+n_centers = 7 # = number of annotated cell types
+k_neighbors = 10
+
+s33d = 1991
+```
+
+# 1. Read data
+Read discretized gene expression matrix and cells' metadata
+```{r Read data}
+m <- readRDS(path_discretized_mat)
+metadata <- read.delim(path_metadata)
+rownames(metadata) <- metadata[,1]
+pal_metadata_features <- pal_d3()(length(unique(metadata$metadata_features)))
+
+# m_bk <- m
+# m <- m_bk
+if(any(rowSums(m=="NE")==ncol(m))) {
+  m <- m[-which(rowSums(m=="NE")==ncol(m)),] # filter all NE genes  
+}
+
+# convert to integer
+nm <- rownames(m)
+m <- sapply(m,as.integer)
+rownames(m) <- nm
+
+```
+
+Feature selection: varaince modeling and gene entropy 
+```{r feature selection, fig.width=6, fig.height=4}
+# feature selection 
+gene_entropy <- apply(m, 1, function(x) entropy::entropy(x,unit = "log2"))
+gene_mean <- apply(m, 1, function(x) mean(x))
+
+model_var <- modelVariance(m = m, n_hvg = n_hvg)
+
+p_model_var <- ggplot(as.data.frame(model_var),aes(x=mean,y=total, col=hvg)) + geom_point(size=.1) + 
+  geom_point(size=0.5) + 
+  geom_line(aes(x=mean,y=tech),col="red") +
+  theme_bw() + my_theme_2 + ggtitle(paste0("Variance modeling [top = ",n_hvg, "]")) +
+  scale_color_manual(values=c("black","#3333FF"))
+
+gene_mean_entropy <- cbind.data.frame(gene_entropy, gene_mean[names(gene_entropy)])
+colnames(gene_mean_entropy) <- gsub("\\[.*","",colnames(gene_mean_entropy))
+gene_mean_entropy$hvg <- model_var[rownames(gene_mean_entropy),"hvg"]
+p_gene_mean_entropy <- ggplot(gene_mean_entropy,aes(x=gene_mean,y=gene_entropy,col=hvg)) + 
+  geom_point(size=0.5) + theme_bw() + my_theme_2 + ggtitle("Gene class entropy")  +
+  scale_color_manual(values=c("black","#3333FF"))
+
+variable_genes_idx <- rownames(model_var)[which(model_var$hvg)]
+# variable_genes <- head(gene_entropy[order(gene_entropy,decreasing = F)],n=2000)
+# variable_genes_idx <- names(variable_genes)
+m <- m[variable_genes_idx,]
+ggpubr::ggarrange(p_gene_mean_entropy, p_model_var)
+```
+
+# 2. Dimensionality reduction
+Perform dimensionality reductions: PCA, t-SNE and UMAP. 
+N.B.: No feature selection, all genes are used.
+```{r Dimensionality reduction}
+# PCA 
+m_pca   <- getPCA(m = m
+                  , n_pcs = n_pcs)
+
+# t-SNE
+set.seed(s33d)
+m_tsne <- getTSNE(m = m
+                  , perplexity = perplexity
+                  , n_pcs = n_pcs
+                  , return_obj = F)
+
+# UMAP
+set.seed(s33d)
+m_umap <- getUMAP(m = m
+                  , n_pcs = n_pcs)
+```
+
+# 3. Cluster cells
+Implement 2 clustering methods: k-means, graph-based clustering (build snn graph + louvain algorithm for community detection). 
+Benchmark agreement with annotated cell types (ARI).
+```{r Cluster cells}
+# nbclust <- NbClust(data = t(m),max.nc = 10, method = "kmeans", index = "gap")
+clust <- clusterCells(m = m
+                      , method=c("snn_graph","kmeans")
+                      , igraph_clustering="cluster_louvain"
+                      , k_neighbors = k_neighbors
+                      , n_centers = n_centers)
+
+cell_types <- metadata$metadata_features
+names(cell_types) <- rownames(metadata)
+
+ari <- lapply(clust, function(i) 
+  {
+  x <- i
+  x <- x[names(cell_types)]
+  y <- cell_types
+  mclust::adjustedRandIndex(x = x, y = y)
+  })
+ari <- reshape2::melt(ari)
+ari <- ari[,c(2,1)]
+colnames(ari) <- c("method","ARI")
+```
+
+Clustering evaluation: Adjusted Rand Index (ARI)
+```{r Clustering evaluation, results=T}
+ari
+```
+
+# 4. Visualize results
+
+# PCA
+```{r Visualize results PCA, fig.width=6, fig.height=8} 
+ppca <- lapply(names(clust), function(i) {
+  m_pca$cluster <- factor(clust[[i]][rownames(m_pca)])
+  m_pca$metadata_features <- metadata[rownames(m_pca),"metadata_features"]
+  ppca_clust <- ggplot(m_pca,aes(x=PC1,y=PC2,col=cluster)) + 
+    geom_point(size=.8) + 
+    theme_bw() + my_theme +
+    xlab("PCA 1") + ylab("PCA 2") +
+    scale_color_nejm()
+  ppca_mfeat <- ggplot(m_pca,aes(x=PC1,y=PC2,col=metadata_features)) + 
+    geom_point(size=.8) + 
+    theme_bw() + my_theme +
+    xlab("PCA 1") + ylab("PCA 2") +
+    scale_color_manual(values = pal_metadata_features)
+  ppca_rows <- ggpubr::ggarrange(ppca_clust,ppca_mfeat)
+  ppca_rows <- ggpubr::annotate_figure(ppca_rows, top = text_grob(i, size=8))
+  return(ppca_rows)
+})
+ggpubr::ggarrange(plotlist = ppca, ncol = 1)
+```
+
+# t-SNE
+```{r Visualize results tSNE, fig.width=6, fig.height=8} 
+ptsne <- lapply(names(clust), function(i) {
+  m_tsne$cluster <- factor(clust[[i]][rownames(m_tsne)])
+  m_tsne$metadata_features <- metadata[rownames(m_tsne),"metadata_features"]
+  ptsne_clust <- ggplot(m_tsne,aes(x=V1,y=V2,col=cluster)) + 
+    geom_point(size=.8) + 
+    theme_bw() + my_theme +
+    xlab("t-SNE 1") + ylab("t-SNE 2") +
+    scale_color_nejm()
+  ptsne_mfeat <- ggplot(m_tsne,aes(x=V1,y=V2,col=metadata_features)) + 
+    geom_point(size=.8) + 
+    theme_bw() + my_theme +
+    xlab("t-SNE 1") + ylab("t-SNE 2") +
+    scale_color_manual(values = pal_metadata_features)
+  ptsne_rows <- ggpubr::ggarrange(ptsne_clust,ptsne_mfeat)
+  ptsne_rows <- ggpubr::annotate_figure(ptsne_rows, top = text_grob(i, size=8))
+  return(ptsne_rows)
+})
+ggpubr::ggarrange(plotlist = ptsne, ncol = 1)
+```
+
+# UMAP
+```{r Visualize results UMAP, fig.width=6, fig.height=8} 
+pumap <- lapply(names(clust), function(i) {
+  m_umap$cluster <- factor(clust[[i]][rownames(m_umap)])
+  m_umap$metadata_features <- metadata[rownames(m_umap),"metadata_features"]
+  pumap_clust <- ggplot(m_umap,aes(x=V1,y=V2,col=cluster)) + 
+    geom_point(size=.8) + 
+    theme_bw() + my_theme +
+    xlab("UMAP 1") + ylab("UMAP 2") +
+    scale_color_nejm()
+  pumap_mfeat <- ggplot(m_umap,aes(x=V1,y=V2,col=metadata_features)) + 
+    geom_point(size=.8) + 
+    theme_bw() + my_theme +
+    xlab("UMAP 1") + ylab("UMAP 2") +
+    scale_color_manual(values = pal_metadata_features)
+  pumap_rows <- ggpubr::ggarrange(pumap_clust,pumap_mfeat)
+  pumap_rows <- ggpubr::annotate_figure(pumap_rows, top = text_grob(i, size=8))
+  return(pumap_rows)
+})
+ggpubr::ggarrange(plotlist = pumap, ncol = 1)
+```
