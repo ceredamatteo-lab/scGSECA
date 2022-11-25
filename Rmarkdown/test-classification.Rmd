@@ -11,8 +11,7 @@ knitr::opts_chunk$set(echo = T, results = "hide", warning=FALSE)
 
 How does the data discretization procedure implemented in scGSECA relates to other analysis tasks beside gene set enrichment?\
 Can it be a useful general tool for machine learning? How does it affect the performance of classification models (supervised learning)?\
-These question can be assessed by training supervised learning models with/without the data discretization as a pre-processing step, \
-comparing the performance of such models. 
+These question can be assessed by training supervised learning models for cell type classification with/without the data discretization as a pre-processing step and comparing the performance of such models. 
 
 ## 0. Resources
 ```{r Resources, message=FALSE, warning=FALSE}
