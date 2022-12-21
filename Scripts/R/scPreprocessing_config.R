@@ -252,6 +252,7 @@ preprocessingModelSelection = function(FILENAME, #matrix should be genes X cells
   res_BIC = subset(DF, selection == T) %>% dplyr::group_by(boot, sampleID)  %>% dplyr::slice_min(BIC)
   res_BIC = as.data.frame(res_BIC)
   res_BIC = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::mutate(mfs_model=names(which.max(table(n_comp))))
+  #res_BIC = res_BIC %>% dplyr::filter(n_comp==mfs_model)
   selection = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::slice_min(BIC) %>% dplyr::slice(1) #select fit with the best BIC
   saveRDS(selection, file = paste0(OUTDIR_DATASET, "/ParameterSuggestions_boot",nboot,".rds"))
 }

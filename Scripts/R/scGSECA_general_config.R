@@ -1005,6 +1005,44 @@ GSECA.ECmap = function( gseca
   return(ECM)
 }
 
+
+
+visualize_pathway=function(gs_name, scGSECA_result){
+  
+  if(gs_name %in% scGSECA_result[[1]]$gseca$gene_set){
+    
+    extract = lapply(scGSECA_result, function(x){c = subset(x$gseca, gene_set == gs_name)
+    c = c[,c('delta')]
+    return(c)})
+    
+    
+    extract = do.call(cbind, extract)
+    extract = t(extract)
+    colnames(extract) = c('LE', 'ME', "HE1", 'HE2', 'HE3', 'HE4')
+    
+    
+    h = ComplexHeatmap::Heatmap(extract
+                                , name = 'delta'
+                                , col = viridis::viridis(100, option = 'turbo')
+                                , cluster_rows = T
+                                , cluster_columns = F
+                                , show_row_dend = F
+                                , row_title = NULL
+                                , row_names_gp = gpar(fontsize=10)
+                                , column_names_side = 'top'
+                                , row_names_side = 'left'
+                                , column_names_gp = gpar(fontsize=6)
+                                , width = ncol((extract))*unit(1.5, "cm")
+                                , height = nrow((extract))*unit(1, "cm")
+                                , border = T)
+    
+    ComplexHeatmap::draw(h, column_title = gs_name)
+    
+  } else {stop(paste0('No "', gs_name, '" found.'))
+    
+  }}
+
+
 # EXECUTORs =========
 # [*] Main Executor
 # Wraps and execute all functions
@@ -1164,3 +1202,11 @@ fromCountsToTPMs <- function(counts, path_map
   
   return(tpm)
   }
+
+
+
+
+
+
+
+
