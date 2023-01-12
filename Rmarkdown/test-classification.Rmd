@@ -1,0 +1,406 @@
+---
+title: "Test classification"
+author: "A. Lauria"
+date: "11/18/2022"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = T, results = "hide", warning=FALSE)
+```
+
+How does the data discretization procedure implemented in scGSECA relates to other analysis tasks beside gene set enrichment?\
+Can it be a useful general tool for machine learning? How does it affect the performance of classification models (supervised learning)?\
+These question can be assessed by training supervised learning models for cell type classification with/without the data discretization as a pre-processing step and comparing the performance of such models. 
+
+## 0. Resources
+```{r Resources, message=FALSE, warning=FALSE}
+library(utilsRtools)
+library(Rtsne)
+library(uwot)
+library(cluster)
+library(mclust)
+library(scran)
+library(igraph)
+library(microbenchmark)
+library(RNAseqRtools)
+library(caret)
+
+# paths
+path_discretized_mat = "/hpcnfs/data/cgb_epi/scGSECA/Results/GSE136447/protein_coding/discretization/discretized_mat_7EC.rds"
+path_tpm_mat  = "/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE136447/TPM_proteincoding.rds"
+path_metadata = "/hpcnfs/data/cgb_epi/scGSECA/Datasets/GSE136447/metadata.txt"
+
+path_results = "Results/GSE136447/protein_coding/classification"
+
+if(!dir.exists(path_results)) dir.create(path_results, recursive = T)
+
+# parameters
+n_hvg = 2000
+n_pcs = 50
+perplexity = 20
+n_centers = 7 # = number of annotated cell types
+k_neighbors = 10
+
+s33d = 1991
+```
+
+## 1. Read data
+Read gene expression data as TPM
+```{r Read TPM data}
+tpm <- readRDS(path_tpm_mat)
+tpm <- as.matrix(tpm[,-1])
+```
+Read discretized gene expression matrix and cells' metadata
+```{r Read discretized data}
+m <- readRDS(path_discretized_mat)
+metadata <- read.delim(path_metadata)
+rownames(metadata) <- metadata[,1]
+pal_metadata_features <- pal_d3()(length(unique(metadata$metadata_features)))
+
+# m_bk <- m
+# m <- m_bk
+if(any(rowSums(m=="NE")==ncol(m))) {
+  m <- m[-which(rowSums(m=="NE")==ncol(m)),] # filter all NE genes  
+}
+
+# convert to integer
+nm <- rownames(m)
+m <- sapply(m,as.integer)
+rownames(m) <- nm
+```
+
+## 2. Feature selection
+* Variance modeling / entropy calculation for feature selection on TPM gene expression matrix:
+```{r feature selection tpm, fig.width=10, fig.height=4}
+model_var <- scran::modelGeneVar(tpm)
+model_var <- model_var[order(model_var$bio,decreasing = T),]
+model_var$hvg <- FALSE
+model_var$hvg[which(model_var$total>model_var$tech)[1:n_hvg]] <- TRUE
+
+variable_genes_tpm_idx <- rownames(model_var)[which(model_var$hvg)]
+tpm <- tpm[variable_genes_tpm_idx,]
+```
+
+* Variance modeling / entropy calculation for feature selection on discretized gene expression matrix:
+```{r feature selection discretized, fig.width=10, fig.height=4}
+# feature selection 
+gene_entropy <- apply(m, 1, function(x) entropy::entropy(x,unit = "log2"))
+gene_mean <- apply(m, 1, function(x) mean(x))
+
+model_var <- scran::modelGeneVar(m)
+model_var <- model_var[order(model_var$bio,decreasing = T),]
+model_var$hvg <- FALSE
+model_var$hvg[which(model_var$total>model_var$tech)[1:n_hvg]] <- TRUE
+
+p_model_var <- ggplot(as.data.frame(model_var),aes(x=mean,y=total, col=hvg)) + geom_point(size=.1) + 
+  geom_point(size=0.5) + 
+  geom_line(aes(x=mean,y=tech),col="red") +
+  theme_bw() + my_theme_2 + ggtitle(paste0("Variance modeling [top = ",n_hvg, "]")) +
+  scale_color_manual(values=c("black","#3333FF"))
+
+gene_mean_entropy <- cbind.data.frame(gene_entropy, gene_mean[names(gene_entropy)])
+colnames(gene_mean_entropy) <- gsub("\\[.*","",colnames(gene_mean_entropy))
+gene_mean_entropy$hvg <- model_var[rownames(gene_mean_entropy),"hvg"]
+p_gene_mean_entropy <- ggplot(gene_mean_entropy,aes(x=gene_mean,y=gene_entropy,col=hvg)) + 
+  geom_point(size=0.5) + theme_bw() + my_theme_2 + ggtitle("Gene class entropy")  +
+  scale_color_manual(values=c("black","#3333FF"))
+
+# entropy / variance corr
+gene_mean_entropy_var <- cbind(gene_mean_entropy,as.data.frame(model_var)[rownames(gene_mean_entropy),])
+gene_mean_entropy_var <- gene_mean_entropy_var[,-10]
+p_gene_mean_entropy_var <- ggplot(gene_mean_entropy_var,aes(x=total,y=gene_entropy,col=hvg)) + 
+  geom_point(size=0.5) + theme_bw() + my_theme_2 + ggtitle("Gene class entropy vs variance")  +
+  scale_color_manual(values=c("black","#3333FF")) + stat_cor(inherit.aes = F,aes(x=total,y=gene_entropy)
+                                                             , method = "spearman"
+                                                             , cor.coef.name="rho"
+                                                             , label.x = 4,size=2)
+
+p_feature_selection_arranged <- ggpubr::ggarrange(p_gene_mean_entropy, p_model_var,p_gene_mean_entropy_var, nrow=1, ncol=3)
+print(p_feature_selection_arranged)
+
+outfile <- paste0(path_results,"/feature_selection_arranged.pdf")
+message(" -- saving to: ", outfile)
+pdf(file=outfile, paper = "a4r", width = unit(8,'cm'), height = unit(3,'cm'))
+print(p_feature_selection_arranged)
+dev.off()
+
+variable_genes_idx <- rownames(model_var)[which(model_var$hvg)]
+# variable_genes <- head(gene_entropy[order(gene_entropy,decreasing = F)],n=2000)
+# variable_genes_idx <- names(variable_genes)
+m <- m[variable_genes_idx,]
+# input data for the model
+model_input_data <- as.data.frame(t(m))
+model_input_data$cell_type <- factor(metadata[rownames(model_input_data),"cell.type.ch1"])
+```
+
+## 3. Dimensionality reduction
+Perform dimensionality reductions: PCA, t-SNE and UMAP
+
+* Dimensionality reduction on TPM matrix:
+```{r Dimensionality reduction TPM}
+# PCA
+pca   <- prcomp(tpm, scale. = T, center = T)
+m_pca_tpm <- as.data.frame(pca$rotation[,1:n_pcs])
+
+# t-SNE
+set.seed(s33d)
+m_tsne_tpm <- Rtsne::Rtsne(t(tpm)
+                       , perplexity = perplexity
+                       , pca = T
+                       , initial_dims = n_pcs)$Y
+rownames(m_tsne_tpm) <- colnames(tpm)
+m_tsne_tpm <- as.data.frame(m_tsne_tpm)
+
+# UMAP
+set.seed(s33d)
+m_umap_tpm <- uwot::umap(t(tpm)
+                     , pca = n_pcs)
+rownames(m_umap_tpm) <- colnames(tpm)
+m_umap_tpm <- as.data.frame(m_umap_tpm)
+```
+
+* Dimensionality reduction on discretized matrix:
+```{r Dimensionality reduction discretized}
+# PCA
+pca   <- prcomp(m, scale. = T, center = T)
+m_pca <- as.data.frame(pca$rotation[,1:n_pcs])
+
+# t-SNE
+set.seed(s33d)
+m_tsne <- Rtsne::Rtsne(t(m)
+                       , perplexity = perplexity
+                       , pca = T
+                       , initial_dims = n_pcs)$Y
+rownames(m_tsne) <- colnames(m)
+m_tsne <- as.data.frame(m_tsne)
+
+# UMAP
+set.seed(s33d)
+m_umap <- uwot::umap(t(m)
+                     , pca = n_pcs)
+rownames(m_umap) <- colnames(m)
+m_umap <- as.data.frame(m_umap)
+```
+
+## 4. Model training and evaluation
+One-to-rest approach for multiclass classification.
+```{r Model training and evaluation}
+trainBinaryModels <- function(method, model_input_data
+                              , createDataPartition_p = 0.7 # split train/test
+                              , trControl = NULL # for totally custom trainControl function
+                              , trainControl_method = "repeatedcv" # resampling method: repeated cross-validation
+                              , trainControl_number = 10 # number of k-folds
+                              , trainControl_repeats = 10 # number of repeats
+                              , trainControl_sampling = "down" # subsampling during resampling: down-sample to treat class-imbalance
+                              , trainControl_summaryFunction = "defaultSummary"
+                              , s33d = 1991 # set seed
+                              , ...) 
+{
+  # this function wraps the two-class classification
+  # workflow for any caret available model and streamilines
+  # the training and tuning steps of model builing
+  # Author: Andrea Lauria, 2022
+  
+  set.seed(s33d)
+  intrain  <- caret::createDataPartition(y = model_input_data$label
+                                         , p = createDataPartition_p
+                                         , list = FALSE)
+  training <- model_input_data[intrain,]
+  testing  <- model_input_data[-intrain,]
+  
+  if(is.null(trControl)) {
+    trControl <- caret::trainControl(method = trainControl_method, 
+                                     number = trainControl_number,
+                                     repeats = trainControl_repeats,
+                                     sampling = trainControl_sampling,
+                                     summaryFunction = get(trainControl_summaryFunction),
+                                     classProbs = T,
+                                     savePredictions = T)
+  }
+  
+  models <- list()
+  for(m in method) {
+    start.time <- Sys.time()
+    models[[m]]$model <- caret::train(
+      form = label ~ .,
+      data = training,
+      method = m,
+      trControl = trControl,
+      ...
+    )
+    end.time   <- Sys.time()
+    models[[m]]$varImp          <- caret::varImp(models[[m]]$model)
+    models[[m]]$predictions     <- predict(models[[m]]$model,newdata = testing)
+    models[[m]]$confusionMatrix <- caret::confusionMatrix(data = models[[m]]$predictions
+                                                          , reference = testing[,'label']
+                                                          , mode = "everything")
+    models[[m]]$time_taken <- end.time - start.time
+    
+  }
+  return(models)
+}
+
+compareBinaryModels <- function(models) 
+{
+  performance <- lapply(models, function(x) {
+    x1 <- lapply(x, function(y) {
+      y$confusionMatrix$byClass[c("F1","Balanced Accuracy")]   
+    })
+    x1 <- as.data.frame(do.call(rbind,x1))
+    x1$model <- rownames(x1)
+    rownames(x1) <- NULL
+    return(x1)
+  })
+  performance <- do.call(rbind,performance)
+  performance$model_class <- gsub("\\..*","",rownames(performance))
+  rownames(performance) <- NULL
+  return(performance)
+}
+
+splitClassesOneToRest <- function(model_input_data) 
+{
+  # this function performes one-to-rest
+  # class splitting for building 
+  # multiclass classification models
+  # Author: Andrea Lauria, 2022
+  
+  if(!is.factor(model_input_data$label)) {
+    model_input_data$label <- factor(model_input_data$label)    
+  }
+  if(length(levels(model_input_data$label))!=2) {
+    model_input_data_list <- lapply(levels(model_input_data$label), function(i) 
+      {
+      model_input_data$label_tmp <- model_input_data$label
+      model_input_data$label <- "others"
+      model_input_data$label[which(model_input_data$label_tmp==i)] <- i
+      model_input_data$label_tmp <- NULL
+      
+      model_input_data$label <- factor(model_input_data$label)
+      levels(model_input_data$label) <- gsub("\\-","\\_",levels(model_input_data$label))
+      model_input_data$label <- relevel(model_input_data$label, ref = levels(model_input_data$label)[levels(model_input_data$label)!="others"])
+      
+      return(model_input_data)
+      })
+    names(model_input_data_list) <- levels(model_input_data$label)
+    return(model_input_data_list)
+  } else {
+    message("[!] Only two classes are present.")
+    return(model_input_data)
+  }
+}
+
+# initialize list to store models
+scrna_models <- list()
+```
+
+* Multiclass classification: PCA + SVM, Random Forest
+```{r PCA + SVM, Random Forest}
+model_input_data       <- m_pca_tpm
+model_input_data$label <- factor(metadata[rownames(model_input_data),"cell.type.ch1"])
+model_input_data_l     <- splitClassesOneToRest(model_input_data = model_input_data)
+
+scrna_models[["PCA"]] <- lapply(model_input_data_l, function(model_input_data) 
+  {
+  trainBinaryModels(method = c("svmRadial","rf")
+                    , model_input_data = model_input_data
+                    , tuneLength = 10
+                    # , preProcess = c("center","scale")
+                    )
+  })
+```
+
+```{r PCA + SVM, Random Forest Show performance, results=T, attr.output='style="max-height: 200px;"'}
+# Show svmRadial performance
+for(x in scrna_models[["PCA"]]) {
+  for(i in names(x)) {
+    print(i)
+    print(x[[i]]$confusionMatrix)
+  }
+}
+```
+
+* Multiclass classification: Discretization + PCA + SVM, Random Forest
+```{r Discretization + PCA + SVM, Random Forest}
+model_input_data       <- m_pca
+model_input_data$label <- factor(metadata[rownames(model_input_data),"cell.type.ch1"])
+model_input_data_l     <- splitClassesOneToRest(model_input_data = model_input_data)
+
+scrna_models[["Discretization_PCA"]] <- lapply(model_input_data_l, function(model_input_data) 
+  {
+  trainBinaryModels(method = c("svmRadial","rf")
+                    , model_input_data = model_input_data
+                    , tuneLength = 10
+                    # , preProcess = c("center","scale")
+                    )
+  })
+```
+
+```{r Discretization + PCA + SVM, Random Forest Show performance, results=T, attr.output='style="max-height: 200px;"'}
+# Show svmRadial performance
+for(x in scrna_models[["Discretization_PCA"]]) {
+  for(i in names(x)) {
+    print(i)
+    print(x[[i]]$confusionMatrix)
+  }
+}
+```
+## 5. Compare models
+Compare trained models. 
+
+* rf = Random Forest
+* svmRadial = Support Vector Machine with radial basis function kernel.
+
+```{r Compare models}
+scrna_models_performance <- lapply(scrna_models, compareBinaryModels)
+scrna_models_performance <- do.call(rbind,scrna_models_performance)
+scrna_models_performance$preprocessing <- gsub("\\..*","",rownames(scrna_models_performance))
+rownames(scrna_models_performance) <- NULL
+
+scrna_models_performance_m  <- melt(scrna_models_performance, id.vars = c("model", "model_class", "preprocessing"))
+scrna_models_performance_av <- ddply(scrna_models_performance_m, .(model,preprocessing,variable)
+                                     , summarize
+                                     , average_value = mean(value)
+                                     , sd = sd(value)
+                                     , margin = qt(0.975,df=length(value)-1)*sd(value)/sqrt(length(value)))
+
+scrna_models_time <- lapply(scrna_models, function(x) {
+  lapply(x, function(y) lapply(y, function(z) {
+    as.numeric(z$time_taken)
+  }))
+})
+scrna_models_time <- melt(scrna_models_time)
+colnames(scrna_models_time) <- c("value","model","model_class","preprocessing")
+
+# scrna_models_time_av <- ddply(scrna_models_time, .(model,preprocessing)
+#                                      , summarize
+#                                      , average_value = mean(value)
+#                                      , sd = sd(value))
+```
+```{r Visualize all models performance, fig.width=10, fig.height=4}
+p_scrna_models_performance_m <- ggplot(scrna_models_performance_m, aes(x=variable,y=value,fill=preprocessing)) + 
+  geom_col(width = 0.6, col="black",position = "dodge") + facet_grid(model~model_class,switch="y") + theme_classic() + 
+  my_theme + theme(strip.placement = "outside", legend.key.height = unit(4,'mm')) + 
+  xlab(NULL) + ylab(NULL) + scale_fill_manual(values = RColorBrewer::brewer.pal(9,"Set1")) +
+  ggtitle("Classification models performance")
+
+print(p_scrna_models_performance_m)
+```
+```{r Visualize average models performance, fig.width=5, fig.height=4}
+p_scrna_models_performance_av <- ggplot(scrna_models_performance_av, aes(x=variable,y=average_value,fill=preprocessing)) + 
+  geom_col(width = 0.6, col="black",position = position_dodge()) + 
+  geom_errorbar(aes(ymin=average_value-margin,ymax=average_value+margin), width=0.3,linetype=1,position = position_dodge(0.6)) +
+  facet_grid(model~.,switch="y") + theme_classic() + 
+  my_theme + theme(strip.placement = "outside", legend.key.height = unit(4,'mm'), legend.position = "right") + 
+  xlab(NULL) + ylab(NULL) + scale_fill_manual(values = RColorBrewer::brewer.pal(9,"Set1")) +
+  ggtitle("Classification models performance")
+
+print(p_scrna_models_performance_av)
+```
+
+## 6. Save models
+```{r Save models}
+outfile <- paste0(path_results,"/scrna_models.rds")
+message(" -- saving models to: ", outfile)
+saveRDS(scrna_models, file = outfile)
+```

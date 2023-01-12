@@ -15,8 +15,14 @@ $(SUGGESTION_DIR_BASE)/densities_whole_transcriptome.pdf: Scripts/analysis/explo
 	conda activate rstudio_Rv4.0.3;export LD_LIBRARY_PATH=/hpcnfs/data/epi/ref/miniconda3/envs/rstudio_Rv4.0.3/jre/lib/amd64/server;\
 	Rscript --vanilla $< $(SUGGESTION_DIR_BASE) $(DATADIR) whole_transcriptome
 
-%.heatmap.pdf: %.rds
+%.AS.heatmap.pdf: %.rds
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \
 	cd $(SGSECA_DIR);\
-	./Scripts/R/plot_results.R $< 10
+	./Scripts/R/plot_results.R $< AS 10
+
+%.rank.heatmap.pdf: %.rds
+	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
+	conda activate $(CONDA_ENV); \
+	cd $(SGSECA_DIR);\
+	./Scripts/R/plot_results.R $< rank 10

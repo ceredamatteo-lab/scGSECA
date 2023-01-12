@@ -10,7 +10,7 @@ SHELL:=/bin/bash
 CONDA_ENV?=/hpcnfs/data/cgb_epi/conda_envs/scGSECA_0.1
 
 # Datasets 
-DATASETS_ID=E-MTAB-5061 E-MTAB-3929
+DATASETS_ID=E-MTAB-5061 E-MTAB-3929 GSE136447
 
 # Paths and parameters 
 SGSECA_DIR=/hpcnfs/data/cgb_epi/scGSECA
