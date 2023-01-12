@@ -844,10 +844,20 @@ GSECA.ECmap = function( gseca
   # Annotations
   ha = HeatmapAnnotation(col_mean = anno_bimodal, show_legend = F, show_annotation_name = F)
   if(!is.na(SR) & length(unique(score[match(rownames(ECmap), score$gene_set), "sr"]))>1){
+    
+    asmat = (-10*log10(score[match(rownames(ECmap), score$gene_set), "AS"]))
+    
+    nInf = sum(is.infinite(asmat)==T)
+    
+    asmat[is.infinite(asmat)] = max(asmat[is.finite(asmat)])+1
+    
     row_ha = rowAnnotation(
-      AS = anno_barplot(matrix(-10*log10(score[match(rownames(ECmap), score$gene_set), "AS"]))
+      AS = anno_barplot(matrix(asmat)
                         , axis = TRUE,  border = T, axis_param = list(side = "bottom")
-                        , gp = gpar(fill = c("black")), bar_width = 0.6)
+                        , gp = gpar(fill = 'black', 
+                                    col = c(rep("red",nInf),rep("black", length(asmat)-nInf)),
+                                    lty = c(rep("dashed",nInf),rep("solid", length(asmat)-nInf)), 
+                        bar_width = 0.6))
       , SR = anno_barplot(matrix(score[match(rownames(ECmap), score$gene_set), "sr"])
                           , axis = TRUE, border = T, axis_param = list(side = "bottom")
                           , gp = gpar(fill = c("black")), bar_width = 0.6)
