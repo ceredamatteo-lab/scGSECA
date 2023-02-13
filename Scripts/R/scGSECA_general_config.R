@@ -842,8 +842,11 @@ GSECA.ECmap = function( gseca
   
   
   # Annotations
-  ha = HeatmapAnnotation(col_mean = anno_bimodal, show_legend = F, show_annotation_name = F)
-  if(!is.na(SR) & length(unique(score[match(rownames(ECmap), score$gene_set), "sr"]))>1){
+  ha = HeatmapAnnotation(classes = anno_simple(letters[1:6],
+                         col =  c('a' = '#2F356E','b'='#EFE663', 'c'='#EED394', 'd'='#D9A75B', 'e'='#C68968', 'f'='#A04143')), 
+                         show_annotation_name = F)
+  #HeatmapAnnotation(col_mean = anno_bimodal, show_legend = F, show_annotation_name = F)
+  if(!is.na(SR) & length(unique(score[match(rownames(ECmap), score$gene_set), "sr"]))>=1){
     
     asmat = (-10*log10(score[match(rownames(ECmap), score$gene_set), "AS"]))
     
@@ -1015,42 +1018,60 @@ GSECA.ECmap = function( gseca
   return(ECM)
 }
 
-
-
-visualize_pathway=function(gs_name, scGSECA_result){
+GSECA.EC_pathway=function(gs_name, scGSECA_result){
   
   if(gs_name %in% scGSECA_result[[1]]$gseca$gene_set){
     
     extract = lapply(scGSECA_result, function(x){c = subset(x$gseca, gene_set == gs_name)
-    c = c[,c('delta')]
     return(c)})
     
+    extract = do.call(rbind.data.frame, extract)
+    extract$gene_set = unlist(lapply(strsplit(rownames(extract),split = '\\.' ), '[[', 1))
     
-    extract = do.call(cbind, extract)
-    extract = t(extract)
-    colnames(extract) = c('LE', 'ME', "HE1", 'HE2', 'HE3', 'HE4')
+    if (all(extract$gene_set%in%names(scGSECA_result)) ==T){
+      
+      GSECA.ECmap(extract, p_adj=0.1, AS=1, pemp = 0.5 , SR=0)
+    } else {stop(paste0('Error with comparisons names. Ensures that no points are in the comparisons names. (WRONG example: A.B / RIGHT examples A-B, AB, A_B...)'))
+    }
     
-    
-    h = ComplexHeatmap::Heatmap(extract
-                                , name = 'delta'
-                                , col = viridis::viridis(100, option = 'turbo')
-                                , cluster_rows = T
-                                , cluster_columns = F
-                                , show_row_dend = F
-                                , row_title = NULL
-                                , row_names_gp = gpar(fontsize=10)
-                                , column_names_side = 'top'
-                                , row_names_side = 'left'
-                                , column_names_gp = gpar(fontsize=6)
-                                , width = ncol((extract))*unit(1.5, "cm")
-                                , height = nrow((extract))*unit(1, "cm")
-                                , border = T)
-    
-    ComplexHeatmap::draw(h, column_title = gs_name)
-    
-  } else {stop(paste0('No "', gs_name, '" found.'))
+  } else {stop(paste0('No "', gs_name, '" found. Tip: Check the pathway name spelling!'))
     
   }}
+
+# visualize_pathway=function(gs_name, scGSECA_result){
+#   
+#   if(gs_name %in% scGSECA_result[[1]]$gseca$gene_set){
+#     
+#     extract = lapply(scGSECA_result, function(x){c = subset(x$gseca, gene_set == gs_name)
+#     c = c[,c('delta')]
+#     return(c)})
+#     
+#     
+#     extract = do.call(cbind, extract)
+#     extract = t(extract)
+#     colnames(extract) = c('LE', 'ME', "HE1", 'HE2', 'HE3', 'HE4')
+#     
+#     
+#     h = ComplexHeatmap::Heatmap(extract
+#                                 , name = 'delta'
+#                                 , col = viridis::viridis(100, option = 'turbo')
+#                                 , cluster_rows = T
+#                                 , cluster_columns = F
+#                                 , show_row_dend = F
+#                                 , row_title = NULL
+#                                 , row_names_gp = gpar(fontsize=10)
+#                                 , column_names_side = 'top'
+#                                 , row_names_side = 'left'
+#                                 , column_names_gp = gpar(fontsize=6)
+#                                 , width = ncol((extract))*unit(1.5, "cm")
+#                                 , height = nrow((extract))*unit(1, "cm")
+#                                 , border = T)
+#     
+#     ComplexHeatmap::draw(h, column_title = gs_name)
+#     
+#   } else {stop(paste0('No "', gs_name, '" found.'))
+#     
+#   }}
 
 
 # EXECUTORs =========
