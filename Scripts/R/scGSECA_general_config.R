@@ -852,7 +852,10 @@ GSECA.ECmap = function( gseca
     
     nInf = sum(is.infinite(asmat)==T)
     
-    asmat[is.infinite(asmat)] = max(asmat[is.finite(asmat)])+1
+    if (all(is.infinite(asmat[is.finite(asmat)]))){
+      par = 1} else {par=max(asmat[is.finite(asmat)])}
+    
+    asmat[is.infinite(asmat)] = par+1
     
     row_ha = rowAnnotation(
       AS = anno_barplot(matrix(asmat)
