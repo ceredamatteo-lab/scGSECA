@@ -35,20 +35,10 @@ source('./Scripts/R/jenks.R')
 
 RESULTS = readRDS('/Volumes/Dexter/REALDATA_analysis/GSE84465/KEGG/contrast_res.cereda_158_KEGG.metadata_features.rds')
 
-all = RESULTS$Neoplastic$gseca
+reduced = selectAGS(RESULTS, method='Jenks')
+plotResults_scGSECAcomparisons(reduced, NTOP = 5)
 
-all = all %>% dplyr::group_by(gene_set) %>% dplyr::slice(1)
-all <- all[order(all$AS),]
-all$combination=1:nrow(all)
-all$cumulative = cumsum(all$AS)
-all$AS2 <- all$AS+0.0000000001
-
-
-relevant_results = find.jenks(all)
-
-all <- all[1:as.integer(relevant_results),]
-
-input = subset(RESULTS$Neoplastic$gseca, gene_set %in% all$gene_set)
+input = subset(RESULTS$Neoplastic$gseca, gene_set %in% reduced$results$Neoplastic$gene_set)
 
 input$p.emp=NA
 input$sr=NA
