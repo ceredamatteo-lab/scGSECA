@@ -32,6 +32,7 @@ setwd('/Volumes/Dexter/scGSECA/')
 
 source('./Scripts/R/scGSECA_general_config.R')
 source('./Scripts/R/jenks.R')
+source('./Scripts/R/scGSECA_filterResults_visualizeMultipleComparisons.R')
 
 RESULTS = readRDS('/Volumes/Dexter/REALDATA_analysis/GSE84465/KEGG/contrast_res.cereda_158_KEGG.metadata_features.rds')
 
@@ -46,6 +47,19 @@ input$sr=NA
 pdf('/Volumes/Dexter/REALDATA_analysis/GSE84465/KEGG/2023_check_paper/ECmap_gbm_neoVSnormal_top5.pdf', width = 7, height = 4)
 GSECA.ECmap(input,  p_adj=0.1, AS=1, pemp = 0.01 , SR=0.7, toprank = 5)
 dev.off()
+
+
+RESULTS = readRDS('/Volumes/Dexter/REALDATA_analysis/GSE84465/KEGG/contrast_res.cereda_158_KEGG.metadata_features.rds')
+
+reduced = selectAGS(RESULTS, method='Jenks')
+plotResults_scGSECAcomparisons(reduced, NTOP = NULL)
+
+input = subset(RESULTS$Neoplastic$gseca, gene_set %in% reduced$results$Neoplastic$gene_set)
+
+input$p.emp=NA
+input$sr=NA
+
+
 
 pdf('/Volumes/Dexter/REALDATA_analysis/GSE84465/KEGG/2023_check_paper/ECmap_gbm_neoVSnormal_ALL.pdf', width = 7, height = 7)
 GSECA.ECmap(input,  p_adj=0.1, AS=1, pemp = 0.01 , SR=0.7)

@@ -23,13 +23,25 @@ cumulateAS = function(res){
   return(res)
   }
 
-selectAGS = function(scGSECAresults, method, OUTDIR = NULL){
+selectAGS = function(scGSECAresults,
+                     method,
+                     SR = NULL,
+                     PEMP = NULL,
+                     OUTDIR = NULL){
   if (!(method)%in%c('Jenks', 'ASthr')){
     stop("Wrong method. Method can be only: Jenks or ASthr")}
   RES=list()
   plot=list()
   for (i in 1:length(scGSECAresults)) {
     print(names(scGSECAresults)[i])
+    
+    if(is.null(PEMP)){PEMP=1}
+    if(is.null(SR)){SR=0}
+    
+    print(paste0('Filters: Pemp = ', PEMP, ', SR = ', SR))
+    
+    scGSECAresults[[i]]$gseca = subset(scGSECAresults[[i]]$gseca, p.emp<=PEMP&sr>=SR)
+    
     res <- unique(scGSECAresults[[i]]$gseca[,c("gene_set","AS")]) 
     res <- cumulateAS(res) 
     if(method=='Jenks'){
@@ -40,22 +52,22 @@ selectAGS = function(scGSECAresults, method, OUTDIR = NULL){
       plot[[i]] =  local({
         local_i <- i
         p = ggplot(res, aes(x=combination, y = -log10(cumulative)))+geom_point(size=3, color='royalblue')+theme_minimal()+
-                    geom_vline(xintercept = as.integer(relevant_results), col='red' )+labs(title = names(scGSECAresults)[i])+
-                    xlab('AGS ranking')+ylab('-log10(AScumulative)')})
+          geom_vline(xintercept = as.integer(relevant_results), col='red' )+labs(title = names(scGSECAresults)[i])+
+          xlab('AGS ranking')+ylab('-log10(AScumulative)')})
       
       # p = print(ggplot(res, aes(x=combination, y = -log10(res$cumulative)))+geom_point(size=3, color='royalblue')+theme_minimal()+
       #   geom_vline(xintercept = as.integer(relevant_results), col='red' )+labs(title = names(scGSECAresults)[i])+
       #   xlab('AGS ranking')+ylab('-log10(AScumulative)'))
-     res = res[1:as.integer(relevant_results),]
+      res = res[1:as.integer(relevant_results),]
       
-      }
+    }
     else {
       print(paste0('n ASthr 0.01 relevant AGSs: ', max(res$combination)))
       plot[[i]] =  local({
         local_i <- i
         p = ggplot(res, aes(x=combination, y = -log10(cumulative)))+geom_point(size=3, color='royalblue')+theme_minimal()+
-                    geom_vline(xintercept = as.integer(relevant_results), col='red' )+labs(title = names(scGSECAresults)[i])+
-                    xlab('AGS ranking')+ylab('-log10(AScumulative)')})
+          geom_vline(xintercept = as.integer(relevant_results), col='red' )+labs(title = names(scGSECAresults)[i])+
+          xlab('AGS ranking')+ylab('-log10(AScumulative)')})
     }
     
     RES[[i]] = res
@@ -64,8 +76,7 @@ selectAGS = function(scGSECAresults, method, OUTDIR = NULL){
   names(RES) = names(scGSECAresults)
   
   return(list('results' = RES, 'plots' = plot ))
-  }
-
+}
 #function to plot multiple comparisons 
 plotResults_scGSECAcomparisons = function(filtered_results, NTOP=NULL, orientation = 'V'){
   if(is.null(NTOP)){
@@ -166,12 +177,12 @@ plotResults_scGSECAcomparisons = function(filtered_results, NTOP=NULL, orientati
                                , column_title_gp = gpar(fontsize=8)
                                , cell_fun = function(j, i, x, y, width, height, fill) {
                                  grid.text(sprintf("%i", r_cluster[i, j]), x, y, gp = gpar(fontsize = 8, col=ifelse(r_cluster[i, j]>10, 'black', 'white')))})
-      h_cluster_rank = ComplexHeatmap::draw(h_cluster_rank, heatmap_legend_side = "bottom")
+     
       
     } else stop('Invalid orientation! V vertical or H horizontal')
     } else stop('Something went wrong!')
   
-  return(h_cluster_rank)
+  return( h_cluster_rank = ComplexHeatmap::draw(h_cluster_rank, heatmap_legend_side = "bottom"))
 }
 
 
