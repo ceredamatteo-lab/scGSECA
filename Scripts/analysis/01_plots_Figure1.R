@@ -1,230 +1,328 @@
-#Script for Figure 1 
+# =============================================================================
+# Title:       Figure 1 -- Expression profiles and model proportions
+# Description: Generates panels for Figure 1 of the scGSECA paper:
+#              (A) Per-cell expression density profiles across datasets,
+#              (B) Proportion of unimodal vs bimodal genes per dataset,
+#              (C) Skewness of unimodal gene distributions,
+#              (D) Number of expressed genes stratified by modality class.
+# Usage:       Source this file, then call the individual panel functions
+#              with appropriate input paths and output directories.
+# =============================================================================
 
-setwd('/Volumes/Dexter/GBM/Results_paper/')
+# --- Library Dependencies ----------------------------------------------------
 
 library(plyr)
 library(dplyr)
 library(stringr)
 library(ggplot2)
-library(e1071) 
+library(e1071)
 library(reshape2)
+library(ggsignif)
 
-#A_expression_profiles ==================================================================
+# --- Constants ---------------------------------------------------------------
 
+DATASET_ORDER <- c("tonsil", "gbm", "development", "prostate")
+DATASET_COLORS <- c("#44AA99", "#88CCEE", "#DDCC77", "#CC6677")
 
-f  <- list.files(path='~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA',
-                 recursive=F,
-                 pattern="proteincoding",
-                 full.names=T)
+# --- Panel A: Expression Profiles --------------------------------------------
 
-expressed_genes=data.frame() 
-M = data.frame()
-total_M = data.frame()
+#' Plot per-cell expression density profiles across datasets
+#'
+#' Reads TPM-normalized datasets, samples a subset of cells from each,
+#' and plots log2(TPM) density curves faceted by dataset.
+#'
+#' @param data_dir  Character; path to directory containing *_TPM_proteincoding
+#'   RDS files.
+#' @param output_dir  Character; path to directory for saving output files.
+#' @param sampling  Integer; number of cells to sample per dataset for
+#'   visualization (default: 30).
+#' @param seed  Integer; random seed for reproducible cell sampling
+#'   (default: 51294).
+#' @return A list with elements: plot (ggplot object), expressed_genes
+#'   (summary data.frame), profile_data (melted expression data.frame).
+plot_expression_profiles <- function(data_dir,
+                                     output_dir,
+                                     sampling = 30,
+                                     seed = 51294) {
 
-sampling = 30 
+  f <- list.files(
+    path = data_dir,
+    recursive = FALSE,
+    pattern = "proteincoding",
+    full.names = TRUE
+  )
 
-for (i in f){
-  
-  data=readRDS(i)
-  df_name = str_match(i, "t_scGSECA/\\s*(.*?)\\s*_TPM_pro")[,2]
-  data = data[, ! names(data) == 'ensembl_gene_id' ]
-  data[data<1] <- 0 
-  #data = data[which(rowSums(data[,2:ncol(data)]>0)>10), ]
-  
-  eg = apply(data, 2, function(x) sum(x>0))
-  expressed_genes = rbind.data.frame(expressed_genes, c(df_name,mean(eg) ,sd(eg)))
-  
-  set.seed(51294)
-  
-  m = data[, sample(1:ncol(data), size = sampling, replace = F)]
-  #m=data
-  m = melt(m)
-  m$value = log2(m$value)
-  m=subset(m, is.finite(value))
-  m$df = df_name
-  
-  M = rbind(M, m)
-  #total_M = rbind(total_M, m)
-  
-  rm(m)
-} 
+  expressed_genes <- data.frame()
+  M <- data.frame()
 
-saveRDS(total_M, 'expr_profiles_all_df_log2TPM.rds')
-saveRDS(M, 'expr_profiles_samplingFrom_all_df_log2TPM.rds')
+  for (i in f) {
+    data <- readRDS(i)
+    df_name <- str_match(i, "t_scGSECA/\\s*(.*?)\\s*_TPM_pro")[, 2]
+    data <- data[, !names(data) == "ensembl_gene_id"]
+    data[data < 1] <- 0
 
+    eg <- apply(data, 2, function(x) sum(x > 0))
+    expressed_genes <- rbind.data.frame(
+      expressed_genes,
+      c(df_name, mean(eg), sd(eg))
+    )
 
-pdf('Figures/Expression_profiles_smart-seq2_datasets.pdf')
-ggplot(M, aes(x=(value)))+
-  geom_density(aes(group=variable, color=factor(df, levels=c('tonsil', 'gbm', 'development', 'prostate'))), alpha=0.5)+
-  scale_color_manual(values = c('#44AA99', '#88CCEE', '#DDCC77', '#CC6677'))+
-  geom_density(aes(x=value))+
-  theme_minimal()+xlab('log(TPM)')+ylab('Density')+facet_wrap(~factor(df, levels=c('tonsil', 'gbm', 'development', 'prostate')),4)+xlim(-7,16)+
-  theme(legend.position = 'none')
-dev.off()  
+    set.seed(seed)
+    m <- data[, sample(1:ncol(data), size = sampling, replace = FALSE)]
+    m <- melt(m)
+    m$value <- log2(m$value)
+    m <- subset(m, is.finite(value))
+    m$df <- df_name
 
+    M <- rbind(M, m)
+    rm(m)
+  }
 
+  colnames(expressed_genes) <- c("df", "mean", "sd")
+  expressed_genes[, 2:3] <- apply(
+    expressed_genes[, 2:3], 2,
+    function(c) as.numeric(as.character(c))
+  )
 
-colnames(expressed_genes) = c('df', 'mean', 'sd')
-expressed_genes[,2:3] <- apply(expressed_genes[,2:3], 2, function(c) {c = as.numeric(as.character(c))})
+  # Density plot
+  p_density <- ggplot(M, aes(x = value)) +
+    geom_density(aes(
+      group = variable,
+      color = factor(df, levels = DATASET_ORDER)
+    ), alpha = 0.5) +
+    scale_color_manual(values = DATASET_COLORS) +
+    geom_density(aes(x = value)) +
+    theme_minimal() +
+    xlab("log(TPM)") +
+    ylab("Density") +
+    facet_wrap(~ factor(df, levels = DATASET_ORDER), 4) +
+    xlim(-7, 16) +
+    theme(legend.position = "none")
 
+  # Bar plot of expressed genes
+  p_expressed <- ggplot(expressed_genes, aes(x = reorder(df, mean), y = mean)) +
+    geom_bar(
+      stat = "identity", color = "black",
+      position = position_dodge(), fill = "lightblue3"
+    ) +
+    geom_errorbar(
+      aes(ymin = mean - sd, ymax = mean + sd),
+      width = 0.2, position = position_dodge(0.9)
+    ) +
+    theme_minimal() +
+    theme(axis.text.x = element_text(size = 14, angle = 90)) +
+    xlab("")
 
-pdf('Figures/Expressed_genes_smart-seq2_datasets.pdf')
-ggplot(expressed_genes, aes(x=reorder(df, mean), y=mean)) + 
-  geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'lightblue3') +
-  geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-  theme(axis.text.x = element_text(size=14, angle=90))+xlab('')
-dev.off()
+  # Save outputs
+  if (!is.null(output_dir)) {
+    dir.create(file.path(output_dir, "Figures"),
+               showWarnings = FALSE, recursive = TRUE)
 
+    saveRDS(M, file.path(output_dir, "expr_profiles_samplingFrom_all_df_log2TPM.rds"))
 
+    pdf(file.path(output_dir, "Figures", "Expression_profiles_smart-seq2_datasets.pdf"))
+    print(p_density)
+    dev.off()
 
+    pdf(file.path(output_dir, "Figures", "Expressed_genes_smart-seq2_datasets.pdf"))
+    print(p_expressed)
+    dev.off()
+  }
 
-
-#B_model_proportions ====================================================================
-
-g  <- list.files(path='./02_Preprocessing',
-                 recursive=F,
-                 pattern="ParameterSuggestions",
-                 full.names=T)
-
-df = data.frame()
-assignments = data.frame()
-
-for (i in g) {
-  data=readRDS(i)
-  df_name = str_match(i, "Suggestions_boot10_\\s*(.*?)\\s*_TPM_")[,2]
-  df = rbind.data.frame(df, c(df_name, prop.table(table(data$mfs_model))))
-  
-  tmp = data[, c('sampleID', 'mfs_model')]
-  tmp$dataset = df_name
-  assignments = rbind.data.frame(assignments, tmp)
-  
-  rm(tmp)
+  return(list(
+    plot_density = p_density,
+    plot_expressed = p_expressed,
+    expressed_genes = expressed_genes,
+    profile_data = M
+  ))
 }
 
-saveRDS(assignments, 'assigned_model_all_datasets.rds')  
+# --- Panel B: Model Proportions ----------------------------------------------
 
+#' Plot proportion of unimodal vs bimodal genes per dataset
+#'
+#' Reads ParameterSuggestions files from the preprocessing step and summarizes
+#' the proportion of genes assigned to unimodal or bimodal distributions.
+#'
+#' @param preproc_dir  Character; path to directory containing
+#'   ParameterSuggestions RDS files.
+#' @param output_dir   Character; path for saving output files.
+#' @return A list with elements: plot (ggplot object), proportions (data.frame),
+#'   assignments (data.frame of per-gene model assignments).
+plot_model_proportions <- function(preproc_dir, output_dir) {
 
-colnames(df) = c('data', 'unimodals', 'bimodals')
-df=melt(df, measure.vars = c('unimodals', 'bimodals'))
-df$value = as.numeric(as.character(df$value))
-saveRDS(df, 'Proportion_unimod_bimod.rds')
+  g <- list.files(
+    path = preproc_dir,
+    recursive = FALSE,
+    pattern = "ParameterSuggestions",
+    full.names = TRUE
+  )
 
+  df <- data.frame()
+  assignments <- data.frame()
 
+  for (i in g) {
+    data <- readRDS(i)
+    df_name <- str_match(i, "Suggestions_boot10_\\s*(.*?)\\s*_TPM_")[, 2]
+    df <- rbind.data.frame(df, c(df_name, prop.table(table(data$mfs_model))))
 
+    tmp <- data[, c("sampleID", "mfs_model")]
+    tmp$dataset <- df_name
+    assignments <- rbind.data.frame(assignments, tmp)
+    rm(tmp)
+  }
 
-pdf('Figures/Proportion_unimod_bimod.pdf')
-ggplot(df, aes(x=factor(data, levels=c('tonsil', 'gbm', 'development', 'prostate')), y=value)) + 
-  scale_fill_manual(values = c('olivedrab3', 'darkgreen'))+
-  geom_bar(stat = "identity", aes(fill = variable), position = "dodge", width = 0.60)+
-  theme_minimal()+
-  theme(axis.text.x = element_text(size=14, angle=90))+xlab('')
-dev.off()
+  colnames(df) <- c("data", "unimodals", "bimodals")
+  df <- melt(df, measure.vars = c("unimodals", "bimodals"))
+  df$value <- as.numeric(as.character(df$value))
 
+  p <- ggplot(df, aes(
+    x = factor(data, levels = DATASET_ORDER),
+    y = value
+  )) +
+    scale_fill_manual(values = c("olivedrab3", "darkgreen")) +
+    geom_bar(
+      stat = "identity", aes(fill = variable),
+      position = "dodge", width = 0.60
+    ) +
+    theme_minimal() +
+    theme(axis.text.x = element_text(size = 14, angle = 90)) +
+    xlab("")
 
+  if (!is.null(output_dir)) {
+    saveRDS(assignments, file.path(output_dir, "assigned_model_all_datasets.rds"))
+    saveRDS(df, file.path(output_dir, "Proportion_unimod_bimod.rds"))
 
-#test unimodals: are they gaussians? 
+    pdf(file.path(output_dir, "Figures", "Proportion_unimod_bimod.pdf"))
+    print(p)
+    dev.off()
+  }
 
-total_M= readRDS('expr_profiles_all_df_log2TPM.rds')
-assignments = readRDS('assigned_model_all_datasets.rds')  
+  return(list(plot = p, proportions = df, assignments = assignments))
+}
 
-test_unimodals = total_M %>% dplyr::group_by(variable) %>% dplyr::summarize(FanoFactor = (sd(value)^2)/mean(value), skewness = skewness(value))
+# --- Panel C: Skewness of Unimodal Genes -------------------------------------
 
-assignments = assignments[order(match(assignments$sampleID, test_unimodals$variable)),]
+#' Plot skewness of unimodal gene expression distributions
+#'
+#' Computes Fano factor and skewness for each gene, stratified by model
+#' assignment, and produces a boxplot of skewness across datasets.
+#'
+#' @param profile_rds  Character; path to the full expression profile RDS file
+#'   (expr_profiles_all_df_log2TPM.rds).
+#' @param assignments_rds  Character; path to model assignments RDS file.
+#' @param output_dir  Character; path for saving output files.
+#' @return A list with elements: plot (ggplot object), test_unimodals
+#'   (data.frame with Fano factor, skewness, model, dataset).
+plot_unimodal_skewness <- function(profile_rds, assignments_rds, output_dir) {
 
-test_unimodals = cbind.data.frame(test_unimodals, assignments[, c('mfs_model', 'dataset')]) 
+  total_M <- readRDS(profile_rds)
+  assignments <- readRDS(assignments_rds)
 
-test_unimodals$dataset = factor(test_unimodals$dataset, levels=c('tonsil', 'gbm', 'development', 'prostate'))
+  test_unimodals <- total_M %>%
+    dplyr::group_by(variable) %>%
+    dplyr::summarize(
+      FanoFactor = (sd(value)^2) / mean(value),
+      skewness = skewness(value)
+    )
 
-pdf('Figures/skewness_unimodals.pdf', width = 4, height = 3)
-ggplot(subset(test_unimodals, mfs_model == 1))+
-  geom_boxplot(aes(x=dataset, y=skewness), fill = 'steelblue3', color='steelblue', alpha=0.4)+
-  theme_minimal()+geom_hline(yintercept = 0 , color='red')
-dev.off()
+  assignments <- assignments[order(match(assignments$sampleID,
+                                         test_unimodals$variable)), ]
 
-ggplot(subset(test_unimodals, mfs_model == 1))+
-  geom_boxplot(aes(x=dataset, y=FanoFactor), fill = 'palegreen', color='palegreen3', alpha=0.4)+
-  theme_minimal()+geom_hline(yintercept = 1 , color='red')
-  
+  test_unimodals <- cbind.data.frame(
+    test_unimodals,
+    assignments[, c("mfs_model", "dataset")]
+  )
 
-  
+  test_unimodals$dataset <- factor(test_unimodals$dataset,
+                                   levels = DATASET_ORDER)
 
+  p <- ggplot(subset(test_unimodals, mfs_model == 1)) +
+    geom_boxplot(
+      aes(x = dataset, y = skewness),
+      fill = "steelblue3", color = "steelblue", alpha = 0.4
+    ) +
+    theme_minimal() +
+    geom_hline(yintercept = 0, color = "red")
 
-#compute significance level
-t.test(as.numeric(subset(test_unimodals, mfs_model == 1 & dataset == 'gbm')$skewness), mu = 0)
-t.test(as.numeric(subset(test_unimodals, mfs_model == 1 & dataset == 'tonsil')$skewness), mu = 0)
-t.test(as.numeric(subset(test_unimodals, mfs_model == 1 & dataset == 'development')$skewness), mu = 0)
-t.test(as.numeric(subset(test_unimodals, mfs_model == 1 & dataset == 'prostate')$skewness), mu = 0)
+  if (!is.null(output_dir)) {
+    pdf(file.path(output_dir, "Figures", "skewness_unimodals.pdf"),
+        width = 4, height = 3)
+    print(p)
+    dev.off()
+  }
 
+  # One-sample t-tests against mu = 0
+  for (ds in DATASET_ORDER) {
+    vals <- as.numeric(subset(test_unimodals,
+                              mfs_model == 1 & dataset == ds)$skewness)
+    cat("\n--- Skewness t-test for", ds, "---\n")
+    print(t.test(vals, mu = 0))
+  }
 
+  return(list(plot = p, test_unimodals = test_unimodals))
+}
 
+# --- Panel D: Expressed Genes by Model Class ---------------------------------
 
-# for (i in g) {
-#   data=readRDS(i)
-#   df_name = str_match(i, "Suggestions_boot10_\\s*(.*?)\\s*_TPM_")[,2]
-#   
-#   summary = data.frame(mfs_model = c(1,2),
-#                        mean1 = c( mean(subset(data, mfs_model == 1)$m1), mean(subset(data, mfs_model == 2)$m1) ),
-#                        mean2 = c( NA, mean(subset(data, mfs_model == 2)$m2) ), 
-#                        sdmean1 = c( sd(subset(data, mfs_model == 1)$m1), sd(subset(data, mfs_model == 2)$m1) ),
-#                        sdmean2 = c( NA, sd(subset(data, mfs_model == 2)$m2) ), 
-#                        
-#                        sd1 = c( mean(subset(data, mfs_model == 1)$s1), mean(subset(data, mfs_model == 2)$s1) ),
-#                        sd2 = c( NA, mean(subset(data, mfs_model == 2)$s2) ), 
-#                        sdsd1 = c( sd(subset(data, mfs_model == 1)$s1), sd(subset(data, mfs_model == 2)$s1) ),
-#                        sdsd2 = c( NA, sd(subset(data, mfs_model == 2)$s2) ), 
-#                        
-#                        l1 = c( mean(subset(data, mfs_model == 1)$l1), mean(subset(data, mfs_model == 2)$l1) ),
-#                        l2 = c( NA, mean(subset(data, mfs_model == 2)$l2) ),
-#                        sdl1 = c( sd(subset(data, mfs_model == 1)$l1), sd(subset(data, mfs_model == 2)$l1) ),
-#                        sdl2 = c( NA, sd(subset(data, mfs_model == 2)$l2) ))
-#                        
-#                        
-# ggplot(summary) + 
-#     geom_bar(aes(x=factor(mfs_model), y=mean1), stat="identity", color="black", position=position_dodge(), fill = 'lightblue3') +
-#     geom_errorbar(aes(x=factor(mfs_model), y=mean1, ymin=mean1-sdmean1, ymax=mean1+sdmean1), width=.2, position=position_dodge(.9))+theme_minimal()+
-#     theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-#     geom_bar(aes(x=factor(mfs_model), y=mean1), stat="identity", color="black", position=position_dodge(), fill = 'lightblue3') +
-#     geom_errorbar(aes(x=factor(mfs_model), y=mean1, ymin=mean1-sdmean1, ymax=mean1+sdmean1), width=.2, position=position_dodge(.9))
-#   
-#   
-#   
-# }
-# 
+#' Plot number of expressed genes stratified by unimodal/bimodal class
+#'
+#' Reads normalized datasets, counts expressed genes per cell, merges with
+#' model assignments, and produces boxplots with significance annotations.
+#'
+#' @param data_dir  Character; path to directory containing TPM RDS files.
+#' @param assignments  Data.frame with columns sampleID, mfs_model, dataset.
+#' @param output_dir  Character; path for saving output files.
+#' @return A list with elements: plot (ggplot object), data (merged data.frame).
+plot_expressed_genes_by_model <- function(data_dir, assignments, output_dir) {
 
-f  <- list.files(path='~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA',
-                 recursive=F,
-                 pattern="proteincoding",
-                 full.names=T)
+  f <- list.files(
+    path = data_dir,
+    recursive = FALSE,
+    pattern = "proteincoding",
+    full.names = TRUE
+  )
 
+  df_expr <- data.frame()
 
-df_expr = data.frame()
+  for (i in f) {
+    data <- readRDS(i)
+    df_name <- str_match(i, "t_scGSECA/\\s*(.*?)\\s*_TPM_pro")[, 2]
+    data <- data[, !names(data) == "ensembl_gene_id"]
+    data <- data[which(rowSums(data > 0) > 10), ]
 
-for (i in f){
-  
-  data=readRDS(i)
-  df_name = str_match(i, "t_scGSECA/\\s*(.*?)\\s*_TPM_pro")[,2]
-  data = data[, ! names(data) == 'ensembl_gene_id' ]
-  data = data[which(rowSums(data>0)>10), ]
-  
-  eg = apply(data, 2, function(x) sum(x>0))
-  
-  DF = cbind.data.frame(eg, colnames(data))
-  DF$df = df_name
-  
-  df_expr = rbind.data.frame(df_expr, DF)}
-    
+    eg <- apply(data, 2, function(x) sum(x > 0))
 
-colnames(df_expr) = c('expressed_genes', 'cell', 'dataset')
+    DF <- cbind.data.frame(eg, colnames(data))
+    DF$df <- df_name
 
-ommioddio = merge(df_expr, assignments, by.x = 'cell', by.y = "sampleID" )
+    df_expr <- rbind.data.frame(df_expr, DF)
+  }
 
+  colnames(df_expr) <- c("expressed_genes", "cell", "dataset")
 
-pdf('Figures/expressed_genes_strat.pdf', width = 6, height = 4)
-ggplot(ommioddio,aes(x = factor(mfs_model) , y = expressed_genes, fill = factor(mfs_model)))+
-  geom_boxplot()+
-  scale_fill_manual(values = c('olivedrab3', 'darkgreen'))+
-  ggsignif::geom_signif(comparisons = list(c(1,2)), map_signif_level = c("***"=0.001, "**"=0.01, "*"=0.05) )+
-  theme_bw()+facet_grid(~factor(dataset.y, levels = c('tonsil', 'gbm', 'development', 'prostate')))
-dev.off()
+  merged_data <- merge(df_expr, assignments, by.x = "cell", by.y = "sampleID")
 
+  p <- ggplot(merged_data, aes(
+    x = factor(mfs_model),
+    y = expressed_genes,
+    fill = factor(mfs_model)
+  )) +
+    geom_boxplot() +
+    scale_fill_manual(values = c("olivedrab3", "darkgreen")) +
+    ggsignif::geom_signif(
+      comparisons = list(c(1, 2)),
+      map_signif_level = c("***" = 0.001, "**" = 0.01, "*" = 0.05)
+    ) +
+    theme_bw() +
+    facet_grid(~ factor(dataset.y, levels = DATASET_ORDER))
 
+  if (!is.null(output_dir)) {
+    pdf(file.path(output_dir, "Figures", "expressed_genes_strat.pdf"),
+        width = 6, height = 4)
+    print(p)
+    dev.off()
+  }
+
+  return(list(plot = p, data = merged_data))
+}

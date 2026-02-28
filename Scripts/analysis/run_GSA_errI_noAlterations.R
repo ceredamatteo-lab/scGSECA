@@ -1,199 +1,151 @@
-#alternatives methods to scGSECA 
-#run thus cript in the dataset specific folder
+# ============================================================================
+# Run GSA Competitor Methods -- Type I Error, Pre-Computed Scores
+# ============================================================================
+#
+# Description:
+#   Type I error assessment using pre-computed enrichment score matrices.
+#   Loads previously saved AUCell, UCell, GSVA, and ssGSEA score matrices
+#   from OUTDIR and performs differential testing between two null groups
+#   ("one" and "two") using both limma (lmFit + eBayes) and Wilcoxon
+#   rank-sum tests. No score computation is done here; only statistical
+#   testing on existing results.
+#
+# Usage:
+#   Rscript run_GSA_errI_noAlterations.R <NCORES> <DATADIR> <OUTDIR> <PL_NAME>
+#
+# Arguments:
+#   NCORES   Number of parallel cores (reserved for future use)
+#   DATADIR  Directory containing input data (TPM_proteincoding.rds,
+#            signatures, metadata.txt)
+#   OUTDIR   Directory containing pre-computed score matrices and receiving
+#            differential testing results
+#   PL_NAME  Filename (with leading slash) for the signature pathway list
+#            within DATADIR (e.g., /pl.rds)
+#
+# ============================================================================
+
+# --- Command-Line Arguments --------------------------------------------------
+
 args <- commandArgs(trailingOnly = TRUE)
 
-usage <- "run_GSA.R NCORES DATADIR OUTDIR PL_NAME"
+usage <- "run_GSA_errI_noAlterations.R NCORES DATADIR OUTDIR PL_NAME"
 
-if(length(args)<4) {
+if (length(args) < 4) {
   message("[!] Invalid argument parsing.")
   message(usage)
   quit(save = "no", status = 0, runLast = TRUE)
 }
 
-#libraries
+# --- Libraries ---------------------------------------------------------------
 
 library(AUCell)
-#library(NMF)
-#library(caret)
 library(UCell)
-#library(reshape2)
-#library(ggplot2)
 library(dplyr)
 library(GSVA)
 library(limma)
 
+# --- Parse Arguments ---------------------------------------------------------
 
+NCORES  <- as.numeric(args[1])
+DATADIR <- args[2]
+OUTDIR  <- args[3]
+PL_NAME <- args[4]
 
-# Parse arguments 
-NCORES   = args[1]
-DATADIR  = args[2]
-OUTDIR   = args[3]
-PL_NAME  = args[4]
+# --- Load Data ---------------------------------------------------------------
 
-NCORES=as.numeric(NCORES)
+exp.mat    <- readRDS(paste0(DATADIR, "/TPM_proteincoding.rds"))
+signatures <- readRDS(paste0(DATADIR, PL_NAME))
+m          <- exp.mat[, 2:ncol(exp.mat)]
 
-exp.mat = readRDS(paste0(DATADIR,'/TPM_proteincoding.rds'))
-signatures =  readRDS(paste0(DATADIR,PL_NAME))
-m = exp.mat[,2:ncol(exp.mat)]
-
-metadata = read.delim(paste0(DATADIR,'/metadata.txt'))
-metadata$metadata_features = factor(metadata$metadata_features, levels = c('one', 'two'))
+metadata <- read.delim(paste0(DATADIR, "/metadata.txt"))
+metadata$metadata_features <- factor(
+  metadata$metadata_features,
+  levels = c("one", "two")
+)
 mod <- model.matrix(~ 1 + metadata$metadata_features)
 
-#wd = getwd()
+sim_name <- tail(unlist(strsplit(DATADIR, "/")), n = 1)
 
-sim_name = tail(unlist(strsplit(DATADIR, '/')), n=1)
-
-
-
-#AUCell ======================
-#BiocManager::install("AUCell")
-
-#start_time <- Sys.time()
+# --- AUCell ------------------------------------------------------------------
 
 set.seed(123)
-#cells_rankings <- AUCell_buildRankings(as.matrix(m), nCores = NCORES, plotStats = F)
-#cells_AUC <- AUCell_calcAUC(signatures, cells_rankings)
-#AUC = getAUC(cells_AUC)
 
-#saveRDS(AUC, paste0(OUTDIR,'/AUCell_', sim_name,'.rds'))
-
-AUC = readRDS(paste0(OUTDIR,'/AUCell_', sim_name,'.rds'))
+AUC <- readRDS(paste0(OUTDIR, "/AUCell_", sim_name, ".rds"))
 
 fit <- lmFit(AUC, mod)
 fit <- eBayes(fit)
-tt <- topTable(fit, adjust.method = 'BH',number = Inf)
-saveRDS(tt, paste0(OUTDIR, '/AUCell_enrichments_lmFit_', sim_name,'.rds'))
 
-#end_time   <- Sys.time()
-#time_taken <- end_time - start_time
+tt <- topTable(fit, adjust.method = "BH", number = Inf)
+saveRDS(tt, paste0(OUTDIR, "/AUCell_enrichments_lmFit_", sim_name, ".rds"))
 
-#time_df   <- data.frame("dataset"= sim_name
-#                        ,"time_taken" = paste0(round(as.numeric(time_taken),4),attr(time_taken, "units")))
+# Wilcoxon test for AUCell
+w <- apply(AUC, 1, function(g) {
+  fc <- mean(g[grepl("one", metadata$metadata_features)]) /
+    mean(g[grepl("two", metadata$metadata_features)])
+  p <- wilcox.test(
+    x = g[grepl("one", metadata$metadata_features)],
+    y = g[grepl("two", metadata$metadata_features)],
+    paired = FALSE
+  )
+  return(list(fc, p$p.value))
+})
 
-#write.table(time_df, file = paste0(OUTDIR,'/time_taken_AUCell.txt')
-#            , row.names = F
-#            , col.names = T
-#            , sep = "\t"
-#            , quote = F)
+res <- do.call(rbind.data.frame, w)
+colnames(res) <- c("AUC", "p.value")
+res$p.adj <- p.adjust(res$p.value, "BH")
 
-w = apply(AUC, 1, function(g){
-  fc = mean(g[grepl('one', metadata$metadata_features)])/mean(g[grepl('two', metadata$metadata_features)])
-  p = wilcox.test(x = g[grepl('one', metadata$metadata_features)], y = g[grepl('two', metadata$metadata_features)], paired=FALSE)
-  return(list(fc, p$p.value))})
+saveRDS(res, paste0(OUTDIR, "/AUCell_enrichments_wilcox_", sim_name, ".rds"))
 
-res = do.call(rbind.data.frame, w)
-colnames(res) = c('AUC', 'p.value')
-res$p.adj = p.adjust(res$p.value, "BH")
-#res = subset(res, p.adj <= 0.01)
-
-saveRDS(res, paste0(OUTDIR,'/AUCell_enrichments_wilcox_', sim_name,'.rds'))
-
-
-
-
-#UCell ======================
-#remotes::install_github("carmonalab/UCell", ref="v1.3", force = T)
-
-#start_time <- Sys.time()
+# --- UCell -------------------------------------------------------------------
 
 set.seed(123)
-#u.scores <- ScoreSignatures_UCell(m, features = signatures, ncores = NCORES)
 
-#u.scores = t(u.scores) 
-
-#saveRDS(u.scores, paste0(OUTDIR,'/UCell_', sim_name,'.rds'))
-u.scores = readRDS(paste0(OUTDIR,'/UCell_', sim_name,'.rds'))
+u.scores <- readRDS(paste0(OUTDIR, "/UCell_", sim_name, ".rds"))
 
 fit <- lmFit(u.scores, mod)
 fit <- eBayes(fit)
-tt <- topTable(fit, adjust.method = 'BH', number=Inf)
-saveRDS(tt, paste0(OUTDIR,'/UCell_enrichments_lmFit_', sim_name,'.rds'))
 
+tt <- topTable(fit, adjust.method = "BH", number = Inf)
+saveRDS(tt, paste0(OUTDIR, "/UCell_enrichments_lmFit_", sim_name, ".rds"))
 
-#end_time   <- Sys.time()
-#time_taken <- end_time - start_time
+# Wilcoxon test for UCell
+w <- apply(u.scores, 1, function(g) {
+  fc <- mean(g[grepl("one", metadata$metadata_features)]) /
+    mean(g[grepl("two", metadata$metadata_features)])
+  p <- wilcox.test(
+    x = g[grepl("one", metadata$metadata_features)],
+    y = g[grepl("two", metadata$metadata_features)],
+    paired = FALSE
+  )
+  return(list(fc, p$p.value))
+})
 
-#time_df      <- data.frame("dataset"= sim_name
-#                           ,"time_taken" = paste0(round(as.numeric(time_taken),4),attr(time_taken, "units")))
+res <- do.call(rbind.data.frame, w)
+colnames(res) <- c("UCell", "p.value")
+res$p.adj <- p.adjust(res$p.value, "BH")
 
-#write.table(time_df, file = paste0(OUTDIR,'/time_taken_UCell.txt')
-#            , row.names = F
-#            , col.names = T
-#            , sep = "\t"
-#            , quote = F)
+saveRDS(res, paste0(OUTDIR, "/UCell_enrichments_wilcox_", sim_name, ".rds"))
 
-
-
-w = apply(u.scores, 1, function(g){
-  fc = mean(g[grepl('one', metadata$metadata_features)])/mean(g[grepl('two', metadata$metadata_features)])
-  p = wilcox.test(x = g[grepl('one', metadata$metadata_features)], y = g[grepl('two', metadata$metadata_features)], paired=FALSE)
-  return(list(fc, p$p.value))})
-
-res = do.call(rbind.data.frame, w)
-colnames(res) = c('UCell', 'p.value')
-res$p.adj = p.adjust(res$p.value, "BH")
-#res = subset(res, p.adj <= 0.01)
-
-saveRDS(res, paste0(OUTDIR,'/UCell_enrichments_wilcox_', sim_name,'.rds'))
-
-
-
-
-#GSVA ===================================================
-
-#start_time <- Sys.time()
+# --- GSVA --------------------------------------------------------------------
 
 set.seed(123)
-#gsva.es <- gsva(as.matrix(log2(m+0.0001)), signatures, verbose=FALSE, parallel.sz = NCORES)
-#saveRDS(gsva.es, paste0(OUTDIR,'/GSVA_', sim_name,'.rds'))
 
-gsva.es = readRDS(paste0(OUTDIR,'/GSVA_', sim_name,'.rds'))
+gsva.es <- readRDS(paste0(OUTDIR, "/GSVA_", sim_name, ".rds"))
 
 fit <- lmFit(gsva.es, mod)
 fit <- eBayes(fit)
-tt <- topTable(fit, adjust.method = 'BH', number=Inf)
-saveRDS(tt, paste0(OUTDIR,'/GSVA_enrichments_lmFit_', sim_name,'.rds'))
 
+tt <- topTable(fit, adjust.method = "BH", number = Inf)
+saveRDS(tt, paste0(OUTDIR, "/GSVA_enrichments_lmFit_", sim_name, ".rds"))
 
-#end_time   <- Sys.time()
-#time_taken <- end_time - start_time
-
-#time_df      <- data.frame("dataset"= sim_name
-#                           ,"time_taken" = paste0(round(as.numeric(time_taken),4),attr(time_taken, "units")))
-
-#write.table(time_df, file = paste0(OUTDIR,'/time_taken_GSVA.txt')
-#            , row.names = F
-#            , col.names = T
-#            , sep = "\t"
-#            , quote = F)
-
-
-
-#ssGSEA =================================================
-
-#start_time <- Sys.time()
+# --- ssGSEA ------------------------------------------------------------------
 
 set.seed(123)
-#ssgsea.es <- gsva(as.matrix(log2(m+0.0001)), signatures, method = 'ssgsea', verbose=FALSE, parallel.sz=NCORES)
-#saveRDS(ssgsea.es, paste0(OUTDIR,'/ssGSEA_', sim_name,'.rds'))
 
-ssgsea.es = readRDS(paste0(OUTDIR,'/ssGSEA_', sim_name,'.rds'))
+ssgsea.es <- readRDS(paste0(OUTDIR, "/ssGSEA_", sim_name, ".rds"))
 
 fit <- lmFit(ssgsea.es, mod)
 fit <- eBayes(fit)
-tt <- topTable(fit, adjust.method = 'BH', number=Inf)
-saveRDS(tt, paste0(OUTDIR,'/ssGSEA_enrichments_lmFit_', sim_name,'.rds'))
 
-
-#end_time   <- Sys.time()
-#time_taken <- end_time - start_time
-
-#time_df      <- data.frame("dataset"= sim_name
-#                           ,"time_taken" = paste0(round(as.numeric(time_taken),4),attr(time_taken, "units")))
-
-#write.table(time_df, file = paste0(OUTDIR,'/time_taken_ssGSEA.txt')
-#            , row.names = F
-#            , col.names = T
-#            , sep = "\t"
-#            , quote = F)
+tt <- topTable(fit, adjust.method = "BH", number = Inf)
+saveRDS(tt, paste0(OUTDIR, "/ssGSEA_enrichments_lmFit_", sim_name, ".rds"))

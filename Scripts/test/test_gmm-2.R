@@ -1,40 +1,48 @@
-# Test
-#01_EM ===
-#__EVALUATION COMPONENTS ===
-args <- commandArgs(trailingOnly = T)
+# =============================================================================
+# Title: Test Gaussian Mixture Model Fitting
+# Description: Fits Gaussian mixture models to the whole transcriptome of a
+#   single-cell dataset using bootstrapping. Evaluates mixture information
+#   criteria across bootstrap iterations and saves the results.
+# =============================================================================
+
+# --- Command-Line Arguments --------------------------------------------------
+args <- commandArgs(trailingOnly = TRUE)
 path_sce_obj <- as.character(args[1])
-# Resurces ----
-# packages ---
+
+# --- Load Packages -----------------------------------------------------------
 suppressWarnings(suppressMessages(library(SingleCellExperiment)))
 suppressWarnings(suppressMessages(library(Matrix)))
 
-# src ---
-source('Scripts/01_preprocessing_FMM_component_analysis_internal_boot-2.R')
+# --- Source Scripts -----------------------------------------------------------
+source("Scripts/01_preprocessing_FMM_component_analysis_internal_boot-2.R")
 source("../GSECA/Scripts/config.R")
 
-# paths ---
-path_results <-  paste0(dirname(path_sce_obj),"/whole_transcriptome")
+# --- Configuration -----------------------------------------------------------
+path_results <- file.path(dirname(path_sce_obj), "whole_transcriptome")
 
-if(!dir.exists(path_results)) dir.create(path_results, recursive = T)
+if (!dir.exists(path_results)) dir.create(path_results, recursive = TRUE)
 
-# parameters ---
-assay.var = "logcounts"
-NCORES    = 2
-nboot     = 10
+# --- Parameters --------------------------------------------------------------
+assay_var <- "logcounts"
+ncores <- 2
+nboot <- 10
 
-# 1. Load dataset ----
-sce   <- readRDS(path_sce_obj)
+# --- Load Dataset ------------------------------------------------------------
+sce <- readRDS(path_sce_obj)
 
-m <- assay(sce, assay.var)
-m <- Matrix(as.matrix(m), sparse = T)
+m <- assay(sce, assay_var)
+m <- Matrix(as.matrix(m), sparse = TRUE)
 
-# 2. Model dataset ---
-# bootstrapping 
-mm.gwc <- list()
-for(i in 1:nboot){
-  print(i)
-  mm.gwc[[i]] = cbind.data.frame(type='GWC', mixture_information_criteria_for_eval(m, nc = NCORES))
-  mm.gwc[[i]]$boot=i
+# --- Model Dataset with Bootstrapping ----------------------------------------
+mm_gwc <- list()
+for (i in seq_len(nboot)) {
+  message("[boot] iteration: ", i)
+  mm_gwc[[i]] <- cbind.data.frame(
+    type = "GWC",
+    mixture_information_criteria_for_eval(m, nc = ncores)
+  )
+  mm_gwc[[i]]$boot <- i
 }
-saveRDS(mm.gwc, file=paste0(path_results,"/test_comp_boot",nboot,".rds"))
 
+outfile <- file.path(path_results, paste0("test_comp_boot", nboot, ".rds"))
+saveRDS(mm_gwc, file = outfile)

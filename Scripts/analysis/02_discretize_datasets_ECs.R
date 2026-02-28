@@ -1,7 +1,27 @@
-#calibrate expression classes 
+# ==============================================================================
+# Title:       Discretize Datasets into Expression Classes (ECs)
+# Description: Discretizes single-cell gene expression datasets into expression
+#              classes using Gaussian mixture model fits (unimodal and bimodal).
+#              Provides functions to:
+#              - Prepare dataset inputs (unimodal/bimodal split)
+#              - Run discretization across a range of EC numbers (2-10)
+#              - Build discretized expression matrices from per-sample results
+#              - Re-discretize bimodal cells without re-fitting (NF variant)
+#              - Summarize EC class populations and compute inter-class distances
+#              - Visualize EC distributions and UMAP embeddings with ARI scores
+#
+# Usage:       Source this file, then call the workflow functions with
+#              appropriate paths and parameters for each dataset.
+#
+# Arguments:   See individual function documentation below.
+#
+# Dependencies: plyr, dplyr, ggplot2, matrixStats, gridExtra, stringr,
+#               uwot, mclust, reshape2
+#               External sources:
+#                 02_config_discretize_gaussians.R
+#                 02_config_discretize_bimodals.R
+# ==============================================================================
 
-setwd('/Volumes/Dexter/GBM/Results_paper/')
-#setwd("/scratchnet/cgb/SC/Results_discretization") PERALTA
 library(plyr)
 library(dplyr)
 library(ggplot2)
@@ -12,2029 +32,441 @@ library(uwot)
 library(mclust)
 
 
-#**GENERATE DATA ===============================================================
+# --- Helper Functions ---------------------------------------------------------
 
-# Required: M expression matrix (first column gene names), suggestions for fit by preprocessing step, L cell startification
-# be aware to check if cells are in the same order !!!!
-
-#GBM ===========================================================================================================
-
-M = readRDS(file = '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/gbm_TPM_proteincoding.rds')
-#M = readRDS('/scratchnet/cgb/SC/Data/gbm_TPM_proteincoding.rds') PERALTA
-
-
-suggestions = readRDS('02_Preprocessing/ParameterSuggestions_boot10_gbm_TPM_proteincoding.rds')
-#suggestions = readRDS('/scratchnet/cgb/SC/GBM_ultima_prova/gbm_TPM_proteincoding/ParameterSuggestions_boot10_gbm_TPM_proteincoding.rds') PERALTA
-suggestions = suggestions[order(match(suggestions$sampleID, colnames(M)[2:ncol(M)])),]
-
-
-annotazione = readRDS('/Volumes/Dexter/Datasets/Smart-seq/GBM_darmanis2017/annotations_gbm_TPM_proteincoding.rds')
-#annotazione = readRDS('/scratchnet/cgb/SC/GBM_ultima_prova/annotations_gbm_TPM_proteincoding.rds') PERALTA
-
-#use annotation neoplastic - non neoplastic, CASE = Neoplastic and CNTR = other cell types
-L = rep('CNTR', ncol(M)-1)
-L[annotazione$cell_type == 'Neoplastic'] = 'CASE'
-
-
-unimodals = which(suggestions$mfs_model == 1) 
-bimodals = which(suggestions$mfs_model == 2)
-
-#_gbm_UNIMODALS ======================
-M_uni = M[,c(1, (unimodals+1))]
-#saveRDS(M_uni, '02_Preprocessing/M_uni_gbm.rds')
- 
-L_uni = L[unimodals]
-#saveRDS(L_uni, '02_Preprocessing/L_uni_gbm.rds')
-
-
-source('../Scripts_discretization/02_config_discretize_gaussians.R') #PERALTA
-
-expr_uni = get_expression_dataset(M = M_uni , L = L_uni, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') #PERALTA
-geneset <- prepare_pl(pl, expr_uni, annot = NULL)
-
-for (i in 2:8){ 
-  #for(i in 9:10){
-  df_name = 'gbm'
-  
-  expr  = get_mixture_expr_class_gaussian(expr_uni, ne_value = 0.01, NCLASS = i)
-  saveRDS(expr, paste0('expressionObj_uni', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
+#' Build a discretized expression matrix from per-sample expression class lists
+#'
+#' @param expr_obj List returned by get_mixture_expr_class_gaussian or
+#'   get_mixture_expr_class_bimodals_PROVA, containing an `expr_class` element.
+#' @return A data.frame with gene IDs in the first column and numeric expression
+#'   classes for each sample in subsequent columns.
+build_discretized_matrix <- function(expr_obj) {
+  names_samples <- names(expr_obj$expr_class)
+  list_samples <- lapply(expr_obj$expr_class, function(x) {
+    x[, c("geneID", "expr_class")]
+  })
   list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('discretized_exprMatr_uni', i, 'EC_', df_name, '.rds') )
+  list_samples <- lapply(list_samples, function(x) {
+    colnames(x)[2] <- x[1, "new_clumn"]
+    return(x[, 1:2])
+  })
+
+  discretized_matrix <- Reduce(
+    function(x, y) merge(x = x, y = y, by = "geneID"),
+    list_samples
+  )
+  rownames(discretized_matrix) <- discretized_matrix[, 1]
+  discretized_matrix <- cbind.data.frame(
+    discretized_matrix$geneID,
+    sapply(discretized_matrix[, 2:ncol(discretized_matrix)], as.numeric)
+  )
+  return(discretized_matrix)
+}
+
+
+#' Prepare unimodal and bimodal subsets from expression matrix and suggestions
+#'
+#' @param M Expression matrix with gene IDs in the first column.
+#' @param suggestions Data.frame of parameter suggestions from preprocessing,
+#'   with a `mfs_model` column (1 = unimodal, 2 = bimodal).
+#' @param L Character vector of sample labels (CASE/CNTR).
+#' @return A named list with elements: M_uni, L_uni, M_bi, L_bi, sugg_bi.
+prepare_modality_subsets <- function(M, suggestions, L) {
+  unimodals <- which(suggestions$mfs_model == 1)
+  bimodals <- which(suggestions$mfs_model == 2)
+
+  M_uni <- M[, c(1, (unimodals + 1))]
+  L_uni <- L[unimodals]
+
+  M_bi <- M[, c(1, (bimodals + 1))]
+  L_bi <- L[bimodals]
+  sugg_bi <- suggestions[bimodals, ]
+  sugg_bi <- split(as.data.frame(sugg_bi), seq(nrow(sugg_bi)))
+
+  return(list(
+    M_uni = M_uni, L_uni = L_uni,
+    M_bi = M_bi, L_bi = L_bi, sugg_bi = sugg_bi
+  ))
+}
+
+
+#' Discretize unimodal cells across a range of expression classes
+#'
+#' @param expr_uni Expression object from get_expression_dataset for unimodal
+#'   cells.
+#' @param ec_range Integer vector of EC numbers to iterate over (default 2:8).
+#' @param df_name Character string identifying the dataset (used in filenames).
+#' @param output_dir Directory to save output RDS files.
+#' @param posterior_cutoff Posterior probability cutoff (default NULL, not
+#'   passed).
+#' @return Invisibly returns NULL. Side effect: saves expression objects and
+#'   discretized matrices as RDS files.
+discretize_unimodal <- function(expr_uni, ec_range = 2:8, df_name,
+                                output_dir = ".", posterior_cutoff = NULL) {
+  for (i in ec_range) {
+    if (is.null(posterior_cutoff)) {
+      expr <- get_mixture_expr_class_gaussian(expr_uni, ne_value = 0.01,
+                                              NCLASS = i)
+    } else {
+      expr <- get_mixture_expr_class_gaussian(expr_uni, ne_value = 0.01,
+                                              NCLASS = i,
+                                              posterior.cutoff = posterior_cutoff)
+    }
+    saveRDS(expr, file.path(output_dir,
+                            paste0("expressionObj_uni", i, "EC_", df_name, ".rds")))
+
+    discretized_matrix <- build_discretized_matrix(expr)
+    saveRDS(discretized_matrix, file.path(output_dir,
+                                          paste0("discretized_exprMatr_uni", i, "EC_", df_name, ".rds")))
   }
-  
-
-  
-
-
-#_gbm_BIMODALS ========================
-M_bi = M[,c(1, (bimodals+1))]
-#saveRDS(M_bi, '02_Preprocessing/M_bi_gbm.rds')
-
-sugg_bi = suggestions[bimodals,]
-sugg_bi = split(as.data.frame(sugg_bi), seq(nrow(sugg_bi)))
-#saveRDS(sugg_bi, '02_Preprocessing/sugg_bi_gbm.rds')
-
-L_bi = L[bimodals]
-#saveRDS(L_bi, '02_Preprocessing/L_bi_gbm.rds')
-
-source('../Scripts_paper/02_config_discretize_bimodals.R')
-#source('../Scripts_discretization/02_config_discretize_bimodals.R')  PERALTA
-
-expr_bi = get_expression_dataset(M = M_bi , L = L_bi, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file("~/Documents/BACKUP_2021/sarcomi/Data/cereda.158.KEGG.gmt")
-#pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') PERALTA
-geneset <- prepare_pl(pl, expr_bi, annot = NULL)
-
-for (i in 2:8){ 
-  
-  df_name = 'gbm'
-  
-  expr  = get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi, ne_value = 0.01, NCLASS = i)
-  saveRDS(expr, paste0('expressionObj_bim', i, 'EC_', df_name, '.rds'))
-
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-
+  invisible(NULL)
 }
 
 
-for (i in 2:8){ 
-#  for (i in 9:10){   
-  df_name = 'gbm_post8'
-  
-  expr  = get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi, ne_value = 0.01, NCLASS = i, posterior.cutoff=0.8)
-  saveRDS(expr, paste0('posterior8/expressionObj_bim', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('posterior8/discretized_exprMatr_bim', i, 'EC_', df_name, '.rds') )
+#' Discretize bimodal cells across a range of expression classes
+#'
+#' @param expr_bi Expression object from get_expression_dataset for bimodal
+#'   cells.
+#' @param sugg_bi List of per-sample suggestion data.frames for bimodal cells.
+#' @param ec_range Integer vector of EC numbers to iterate over (default 2:8).
+#' @param df_name Character string identifying the dataset (used in filenames).
+#' @param output_dir Directory to save output RDS files.
+#' @param posterior_cutoff Posterior probability cutoff (default NULL = use
+#'   function default of 0.9).
+#' @return Invisibly returns NULL. Side effect: saves expression objects and
+#'   discretized matrices as RDS files.
+discretize_bimodal <- function(expr_bi, sugg_bi, ec_range = 2:8, df_name,
+                               output_dir = ".", posterior_cutoff = NULL) {
+  for (i in ec_range) {
+    if (is.null(posterior_cutoff)) {
+      expr <- get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi,
+                                                    ne_value = 0.01, NCLASS = i)
+    } else {
+      expr <- get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi,
+                                                    ne_value = 0.01, NCLASS = i,
+                                                    posterior.cutoff = posterior_cutoff)
+    }
+    saveRDS(expr, file.path(output_dir,
+                            paste0("expressionObj_bim", i, "EC_", df_name, ".rds")))
+
+    discretized_matrix <- build_discretized_matrix(expr)
+    saveRDS(discretized_matrix, file.path(output_dir,
+                                          paste0("discretized_exprMatr_bim", i, "EC_", df_name, ".rds")))
+  }
+  invisible(NULL)
 }
 
 
+#' Re-discretize bimodal cells without re-fitting the mixture model (NF variant)
+#'
+#' Takes an existing expression object (with a fitted mixture model) and
+#' re-assigns expression classes for a range of EC numbers without re-fitting.
+#'
+#' @param expr_obj Expression object (list with `expr_class` and
+#'   `mixture_model`).
+#' @param NCLASS Number of expression classes to assign (default 2).
+#' @param ncor Number of cores (default 2, unused in current implementation).
+#' @param posterior.cutoff Posterior cutoff for class assignment (default 0.8).
+#' @return A list with `expr_class` (re-assigned) and `mixture_model`
+#'   (unchanged).
+get_mixture_expr_class_bimodals_senzaFIT <- function(expr_obj,
+                                                     NCLASS = 2,
+                                                     ncor = 2,
+                                                     posterior.cutoff = 0.8) {
+  l <- expr_obj$expr_class
+  nClass <- paste0("Class", NCLASS, "_bimodals")
 
-
-#PROSTATE ===========================================================================================================
-
-M = readRDS('/scratchnet/cgb/SC/Data/prostate_TPM_proteincoding.rds') #PERALTA
-
-suggestions = readRDS('/scratchnet/cgb/SC/PROSTATE_ultima_prova/prostate_TPM_proteincoding/ParameterSuggestions_boot10_prostate_TPM_proteincoding.rds') #PERALTA
-suggestions = suggestions[order(match(suggestions$sampleID, colnames(M)[2:ncol(M)])),]
-
-
-annotazione = readRDS('/scratchnet/cgb/SC/PROSTATE_ultima_prova/prostate_annotazioni.rds')
-
-
-#use annotation untreated - androgen trated CASE = LNCaP_12 hour androgen-treated cell and CNTR = other cell types
-L = rep('CNTR', ncol(M)-1)
-L[annotazione$`Comment..Sample_source_name.` == 'LNCaP_12 hour androgen-treated cell'] = 'CASE'
-
-
-unimodals = which(suggestions$mfs_model == 1) 
-bimodals = which(suggestions$mfs_model == 2)
-
-#_prostate_UNIMODALS ======================
-M_uni = M[,c(1, (unimodals+1))]
-sugg_uni = suggestions[unimodals,]
-sugg_uni = split(as.data.frame(sugg_uni), seq(nrow(sugg_uni)))
-L_uni = L[unimodals]
-
-source('../Scripts_discretization/02_config_discretize_gaussians.R') #PERALTA
-
-expr_uni = get_expression_dataset(M = M_uni , L = L_uni, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') #PERALTA
-geneset <- prepare_pl(pl, expr_bi, annot = NULL)
-
-for (i in 2:8){ 
- #for (i in 9:10){ 
-  df_name = 'prostate'
-  
-  expr  = get_mixture_expr_class_gaussian(expr_uni, ne_value = 0.01, NCLASS = i)
-  saveRDS(expr, paste0('expressionObj_uni', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('discretized_exprMatr_uni', i, 'EC_', df_name, '.rds') )
-
-  
-}
-
-
-#_prostate_BIMODALS ========================
-M_bi = M[,c(1, (bimodals+1))]
-sugg_bi = suggestions[bimodals,]
-sugg_bi = split(as.data.frame(sugg_bi), seq(nrow(sugg_bi)))
-L_bi = L[bimodals]
-
-source('../Scripts_paper/02_config_discretize_bimodals.R')
-#source('../Scripts_discretization/02_config_discretize_bimodals.R')  PERALTA
-
-expr_bi = get_expression_dataset(M = M_bi , L = L_bi, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file("~/Documents/BACKUP_2021/sarcomi/Data/cereda.158.KEGG.gmt")
-#pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') PERALTA
-geneset <- prepare_pl(pl, expr_bi, annot = NULL)
-
-for (i in 2:8){ 
-  
-  df_name = 'prostate'
-  
-  expr  = get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi, ne_value = 0.01, NCLASS = i)
-  saveRDS(expr, paste0('expressionObj_bim', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('discretized_exprMatr_bim', i, 'EC_', df_name, '.rds') )
-  
-}
-
-
-for (i in 2:8){ 
-  #for (i in 9:10){ 
-  df_name = 'prostate_post8'
-  
-  expr  = get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi, ne_value = 0.01, NCLASS = i, posterior.cutoff=0.8)
-  saveRDS(expr, paste0('posterior8/expressionObj_bim', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('posterior8/discretized_exprMatr_bim', i, 'EC_', df_name, '.rds') )
-}
-
-
-
-
-
-#DEVELOPMENT ===========================================================================================================
-
-M = readRDS('/scratchnet/cgb/SC/Data/development_TPM_proteincoding.rds') #PERALTA
-suggestions = readRDS('/scratchnet/cgb/SC/DEVEL_ultima_prova/development_TPM_proteincoding/ParameterSuggestions_boot10_development_TPM_proteincoding.rds') #PERALTA
-suggestions = suggestions[order(match(suggestions$sampleID, colnames(M)[2:ncol(M)])),]
-
-#annotazione = read.delim('~/Desktop/E-MTAB-3929.sdrf.txt', header = T, quote = "")
-annotazione = readRDS('/scratchnet/cgb/SC/DEVEL_ultima_prova/annotations_development_TPM_proteincoding.rds') #PERALTA
-
-#use annotation E3,4,5 - E6,7, CASE = E6,7 and CNTR = E3,4,5
-L = rep('CNTR', ncol(M)-1)
-L[which(annotazione$`Characteristics.developmental.stage.` == 'embryonic day 6' | annotazione$`Characteristics.developmental.stage.` == 'embryonic day 7')] = 'CASE'
-
-
-unimodals = which(suggestions$mfs_model == 1) 
-bimodals = which(suggestions$mfs_model == 2)
-
-#_development_UNIMODALS ======================
-M_uni = M[,c(1, (unimodals+1))]
-#sugg_uni = suggestions[unimodals,]
-#sugg_uni = split(as.data.frame(sugg_uni), seq(nrow(sugg_uni)))
-L_uni = L[unimodals]
-
-source('../Scripts_discretization/02_config_discretize_gaussians.R') #PERALTA
-
-expr_uni = get_expression_dataset(M = M_uni , L = L_uni, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') #PERALTA
-geneset <- prepare_pl(pl, expr_uni, annot = NULL)
-
-for (i in 2:8){ 
-  #for (i in 9:10){ 
-  df_name = 'development'
-  
-  expr  = get_mixture_expr_class_gaussian(expr_uni, ne_value = 0.01, NCLASS = i)
-  saveRDS(expr, paste0('expressionObj_uni', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('discretized_exprMatr_uni', i, 'EC_', df_name, '.rds') )
-  
-  
-}
-
-
-#_development_BIMODALS ========================
-M_bi = M[,c(1, (bimodals+1))]
-sugg_bi = suggestions[bimodals,]
-sugg_bi = split(as.data.frame(sugg_bi), seq(nrow(sugg_bi)))
-L_bi = L[bimodals]
-
-
-source('../Scripts_discretization/02_config_discretize_bimodals.R')  #PERALTA
-
-expr_bi = get_expression_dataset(M = M_bi , L = L_bi, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') #PERALTA
-geneset <- prepare_pl(pl, expr_bi, annot = NULL)
-
-for (i in 2:8){ 
-  
-  df_name = 'development'
-  
-  expr  = get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi, ne_value = 0.01, NCLASS = i)
-  saveRDS(expr, paste0('expressionObj_bim', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('discretized_exprMatr_bim', i, 'EC_', df_name, '.rds') )
-  
-}
-
-for (i in 2:8){ 
-  #for (i in 9:10){   
-  df_name = 'development_post8'
-  
-  expr  = get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi, ne_value = 0.01, NCLASS = i, posterior.cutoff=0.8)
-  saveRDS(expr, paste0('posterior8/expressionObj_bim', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('posterior8/discretized_exprMatr_bim', i, 'EC_', df_name, '.rds') )
-}
-
-
-#TONSIL ===========================================================================================================
-
-M = readRDS('/scratchnet/cgb/SC/Data/tonsil_TPM_proteincoding.rds') #PERALTA
-suggestions = readRDS('/scratchnet/cgb/SC/TONSIL_ultima_prova/tonsil_TPM_proteincoding/ParameterSuggestions_boot10_tonsil_TPM_proteincoding.rds') #PERALTA
-suggestions = suggestions[order(match(suggestions$sampleID, colnames(M)[2:ncol(M)])),]
-
-#annotazione = read.table('/Volumes/Dexter/Datasets/Smart-seq/Tonsil/TonsilSraRunTable.txt', header = T, sep = ',')
-
-annotazione = readRDS('/scratchnet/cgb/SC/TONSIL_ultima_prova/annotations_tonsil_TPM_proteincoding.rds') #PERALTA
-annotazione = annotazione[order(match(annotazione$Sample.Name, colnames(M)[2:ncol(M)] )),]
-
-#use annotation facs_gating  CASE = NK and CNTR = other cell types
-L = rep('CNTR', ncol(M)-1)
-L[annotazione$facs_gating == 'NK'] = 'CASE'
-
-
-unimodals = which(suggestions$mfs_model == 1) 
-bimodals = which(suggestions$mfs_model == 2)
-
-
-
-
-#_tonsil_UNIMODALS ======================
-M_uni = M[,c(1, (unimodals+1))]
-#sugg_uni = suggestions[unimodals,]
-#sugg_uni = split(as.data.frame(sugg_uni), seq(nrow(sugg_uni)))
-L_uni = L[unimodals]
-
-source('../Scripts_discretization/02_config_discretize_gaussians.R') #PERALTA
-
-expr_uni = get_expression_dataset(M = M_uni , L = L_uni, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') #PERALTA
-geneset <- prepare_pl(pl, expr_uni, annot = NULL)
-
-for (i in 2:8){ 
-  #for (i in 9:10){ 
-  df_name = 'tonsil'
-  
-  expr  = get_mixture_expr_class_gaussian(expr_uni, ne_value = 0.01, NCLASS = i)
-  saveRDS(expr, paste0('expressionObj_uni', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('discretized_exprMatr_uni', i, 'EC_', df_name, '.rds') )
-  
-}
-
-#_tonsil_BIMODALS ========================
-M_bi = M[,c(1, (bimodals+1))]
-sugg_bi = suggestions[bimodals,]
-sugg_bi = split(as.data.frame(sugg_bi), seq(nrow(sugg_bi)))
-L_bi = L[bimodals]
-
-source('../Scripts_paper/02_config_discretize_bimodals.R')
-#source('../Scripts_discretization/02_config_discretize_bimodals.R')  PERALTA
-
-expr_bi = get_expression_dataset(M = M_bi , L = L_bi, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file("~/Documents/BACKUP_2021/sarcomi/Data/cereda.158.KEGG.gmt")
-#pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') PERALTA
-geneset <- prepare_pl(pl, expr_bi, annot = NULL)
-
-for (i in 2:8){ 
-  
-  df_name = 'tonsil'
-  
-  expr  = get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi, ne_value = 0.01, NCLASS = i)
-  saveRDS(expr, paste0('expressionObj_bim', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('discretized_exprMatr_bim', i, 'EC_', df_name, '.rds') )
-
-}
-
-for (i in 2:8){ 
-  #for (i in 9:10){
-  df_name = 'tonsil_post8'
-  
-  expr  = get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi, ne_value = 0.01, NCLASS = i, posterior.cutoff=0.8)
-  saveRDS(expr, paste0('posterior8/expressionObj_bim', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('posterior8/discretized_exprMatr_bim', i, 'EC_', df_name, '.rds') )
-}
-
-
-#**PLOT DATA =========================================
-
-
-
-#GBM =====================
-f <-  list.files(path='Discretizations/GBM/',
-                 recursive=F,
-                 pattern="expressionObj_bi", 
-                 full.names=T)
-plots=list()
-distances_gbm = list()
-indx=1
-for (g in f){
-  
-  i=readRDS(g)
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  
-  distances_gbm = c(distances_gbm, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to8_gbm_bim_posterior9.pdf')
-pdf.options(width =10, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]],
-             plots[[1]])
-
-dev.off()
-
-
-
-
-f <-  list.files(path='Discretizations/GBM',
-                 recursive=F,
-                 pattern="discretized_exprMatr_bim", 
-                 full.names=T)
-plots=list()
-ARIS = list()
-annotation = readRDS('/Volumes/Dexter/Datasets/Smart-seq/GBM_darmanis2017/annotations_gbm_TPM_proteincoding.rds')
-
-for (g in f){
-  
-  name <- str_match(g, "Discretizations/GBM/\\s*(.*?)\\s*.rds")[,2]
-  i=readRDS(g)
-  input_umap = t(i[,2:ncol(i)])
-  
-  set.seed(51294)
-  umap_df <- umap(input_umap, n_neighbors = 50, learning_rate = 0.5, init = "spectral", n_components = 2 )
-  
-  colnames(umap_df)=c('UMAP1', 'UMAP2')
-
-  saveRDS(umap_df, paste0('Discretizations/GBM/umap_', name, '.rds') )
-
-  labels = kmeans(umap_df, centers = 2)
-  labels2 = kmeans(umap_df, centers = 7)
-  
-  
-  color = subset(annotation, sampleID %in%rownames(input_umap))
-  color = color[order(match(color$sampleID, rownames(input_umap))),]
-  
-  p1 = ggplot(as.data.frame(umap_df), aes(x=UMAP1, y=UMAP2, color=color$cell_type))+geom_point()+theme_void()
-  p4 = ggplot(as.data.frame(umap_df), aes(x=UMAP1, y=UMAP2, color=factor(labels2$cluster)))+geom_point()+theme_void()+scale_color_brewer(palette = "Set2")
-  p2 = ggplot(as.data.frame(umap_df), aes(x=UMAP1, y=UMAP2, color=color$neoplastic))+geom_point()+theme_void()
-  p3 = ggplot(as.data.frame(umap_df), aes(x=UMAP1, y=UMAP2, color=factor(labels$cluster)))+geom_point()+theme_void()+scale_color_brewer(palette = "Set2")
-  
-  ari = c(adjustedRandIndex(color$cell_type, labels2$cluster), adjustedRandIndex(color$neoplastic, labels$cluster))
-  ARIS = c(ARIS, ari)
-  
-  pdf(paste0('Discretizations/GBM/umap_', name, '.pdf'))
-  grid.arrange(p1,p4,p2,p3)
-  dev.off()
-}
-
-df = data.frame(matrix(unlist(ARIS), ncol = 2, byrow = T))
-
-df$nclasses = 2:8
-
-colnames(df)[1:2] = c('ARI_cell_type', 'ARI_neplastic')
-
-saveRDS(df, 'Discretizations/GBM/ARI_gbm_discretizations.rds')
-
-colors <- c("ARI_cell_type" = "blue", "ARI_neplastic" = "red")
-ggplot(df)+
-  geom_line(aes(x=nclasses, y=ARI_cell_type, color='ARI_cell_type'))+
-  geom_line(aes(x=nclasses, y=ARI_neplastic, color='ARI_neplastic'))+
-  theme_minimal()
-
-
-
-
-
-
-
-
-
-
-#PROSTATE =====================
-f <-  list.files(path='Discretizations/PROSTATE/',
-                 recursive=F,
-                 pattern="expressionObj_bi", 
-                 full.names=T)
-plots=list()
-indx=1
-distances_prostate = list()
-for (g in f){
-  
-  i=readRDS(g)
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  
-  distances_prostate = c(distances_prostate, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to8_prostate_bim_posterior9.pdf')
-pdf.options(width =10, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]])
-
-dev.off()
-
-#DEVELOPMENT =====================
-f <-  list.files(path='Discretizations/DEVELOPMENT/',
-                 recursive=F,
-                 pattern="expressionObj_bi", 
-                 full.names=T)
-plots=list()
-indx=1
-distances_development = list()
-for (g in f){
-  
-  i=readRDS(g)
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  
-  distances_development = c(distances_development, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to8_development_bim_posterior9.pdf')
-pdf.options(width =10, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]])
-
-dev.off()
-
-
-#TONSIL =====================
-f <-  list.files(path='Discretizations/TONSIL/',
-                 recursive=F,
-                 pattern="expressionObj_bi", 
-                 full.names=T)
-plots=list()
-indx=1
-distances_tonsil = list()
-for (g in f){
-  
-  i=readRDS(g)
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  
-  distances_tonsil = c(distances_tonsil, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to8_tonsil_bim_posterior9.pdf')
-pdf.options(width =10, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]])
-
-dev.off()
-
-#All data ===========
-
-distances = data.frame(gbm = unlist(distances_gbm),
-                       prostate = unlist(distances_prostate), 
-                       development = unlist(distances_development),
-                       tonsil = unlist(distances_tonsil))
-distances$type = c('2ECs', '3ECs', '4ECs', '5ECs', '6ECs', '7ECs', '8ECs')
-
-saveRDS(distances,'Discretizations/distances_EC3to8alldatasets_posterior9.rds')
-
-pdf('Figures/distances_EC3to8alldatasets_posterior9.pdf', width = 5, height = 3)
-ggplot(subset(melt(distances), type!='2ECs'))+
-  #geom_boxplot(aes(x=type, y=abs(value)))+
-  geom_line(aes(x=type, y=abs(value), group = variable, color=variable))+
-  theme_minimal()+
-  scale_color_manual(values = c('#88CCEE','#CC6677', '#DDCC77', '#44AA99')) 
-dev.off() 
-
-
-
-# 
-# mdb = readRDS(file = '~/Desktop/PHD/SC_projects/scGSECA/Results/medulloblastoma/tpm_filtered1TPM_medulloblastoma.rds')
-# mdb_group34 = readRDS('~/Desktop/PHD/SC_projects/scGSECA/Results/medulloblastoma/group_3_4_expression_matrix.rds')
-# 
-# mdb = mdb[,(colnames(mdb)%in%colnames(mdb_group34))]
-# mdb = mdb[, match(colnames(mdb_group34)[2:2236], colnames(mdb))]
-# 
-# suggestions = readRDS(file = '~/Desktop/PHD/SC_projects/scGSECA/Results/medulloblastoma/DF_allParameters_boot10_tpm_filtered1TPM_medulloblastoma.rds')
-# 
-# suggestions = subset(suggestions, n_comp!= 3)
-# 
-# res_BIC = subset(suggestions, selection == T) %>% group_by(boot, sampleID)  %>% slice_min(BIC)
-# 
-# res_BIC = as.data.frame(res_BIC)
-# 
-# res_BIC = res_BIC %>% group_by(sampleID) %>% mutate(mfs_model=names(which.max(table(n_comp))))
-# 
-# selection = res_BIC %>% group_by(sampleID) %>% slice(1)
-# 
-# #prendo solo 500 cellule per velocizzare 
-# sugg.list = subset(selection, mfs_model == 2) 
-# sugg.list = subset(selection, sampleID %in%colnames(mdb))
-# 
-# 
-# mdb_reduced = mdb[,colnames(mdb)%in%sugg.list$sampleID]
-# mdb_reduced = mdb[,match(sugg.list$sampleID, colnames(mdb))]
-# 
-# sugg.list = split(as.data.frame(sugg.list), seq(nrow(sugg.list)))
-# 
-# reference = readRDS( '/Volumes/Dexter/REFERENCES/reference_hg19_GRCh37_proteincoding_lengths.rds' )
-# pt_genes = subset(reference, gene_type=="protein_coding")
-# 
-# mdb_reduced=mdb_reduced[which(rownames(mdb_reduced)%in%pt_genes$gene_name), ]
-# pt_genes = pt_genes[which(pt_genes$gene_name%in%rownames(mdb_reduced)),]
-# pt_genes = pt_genes[!(duplicated(pt_genes$gene_name)),]
-# 
-# pt_genes = pt_genes[order(match(pt_genes$gene_name, rownames(mdb_reduced))),]
-# mdb_reduced = cbind.data.frame(pt_genes$gene_id, mdb_reduced[,])
-# 
-# colnames(mdb_reduced)[1] = "ensembl_gene_id"
-
-#****MOOVED to 02_config_discretize_bimodals.R========
-# expr_mdb_reduced <- get_expression_dataset(M = mdb_reduced , L = rep('v', ncol(mdb_reduced)-1), gene_symbol = "ensembl_gene_id", annot=NULL)
-# 
-# pl = read.gmt.file("~/Documents/BACKUP_2021/sarcomi/Data/cereda.158.KEGG.gmt")
-# geneset <- prepare_pl(pl, expr_mdb_reduced, annot = NULL)
-# 
-# 
-# 
-# 
-# #2 CLASSI ================================================================
-# set_expression_class_on_posterior2classes <- function(x
-#                                                , posterior_cutoff=.9
-#                                                , nClass='Class2_bimodals')
-# {
-#   setFunc <- get(grep(nClass, ls(pos = 1), value = T))
-#   x <- setFunc(x, posterior_cutoff)
-#   return(x)
-# }
-# 
-# 
-# setExpressionClass2_bimodals <- function(x, ...)
-# {
-#   # Define 2 expression classes
-#   message(" -- # 2 classes (NE, E)")
-#   x <- assignToComp2(x, ne=T, ...)
-#   
-#   
-#   x$expr_class [ which(x$expr_class!='NE' ) ] = 'E'
-#   
-#   x$expr_class = factor(x$expr_class, levels = c('NE','E'))
-#   
-#   return(x)
-# }
-# 
-# 
-# 
-# 
-# 
-# 
-# #3 CLASSI ================================================================
-# set_expression_class_on_posterior3classes <- function(x
-#                                                        , posterior_cutoff=.9
-#                                                        , nClass='Class3_bimodals')
-# {
-#   setFunc <- get(grep(nClass, ls(pos = 1), value = T))
-#   x <- setFunc(x, posterior_cutoff)
-#   return(x)
-# }
-# 
-# 
-# setExpressionClass3_bimodals <- function(x, ...)
-# {
-#   # Define 3 expression classes
-#   message(" -- # 3 classes (NE, LE, HE)")
-#   x <- assignToComp2(x, ne=T, ...)
-#   
-#   qt = quantile(subset(x, expr_class=='ME')$log_value)
-#   
-#   x$expr_class [ which(x$expr_class=='ME' & x$log_value<qt["50%"] ) ] = 'LE'
-#   x$expr_class [ which(x$expr_class=='ME' & x$log_value>=qt["50%"] ) ] = 'HE'
-#   
-#   x$expr_class = factor(x$expr_class, levels = c('NE','LE','HE'))
-#   
-#   return(x)
-# }
-# 
-# #4 CLASSI ================================================================
-# set_expression_class_on_posterior4classes <- function(x
-#                                                        , posterior_cutoff=.9
-#                                                        , nClass='Class4_bimodals')
-# {
-#   setFunc <- get(grep(nClass, ls(pos = 1), value = T))
-#   x <- setFunc(x, posterior_cutoff)
-#   return(x)
-# }
-# 
-# 
-# setExpressionClass4_bimodals <- function(x, ...)
-# {
-#   # Define 4 expression classes
-#   message(" -- # 4 classes (NE, LE, ME, HE)")
-#   x <- assignToComp2(x, ne=T, ...)
-#   
-#   x$expr_class = factor(x$expr_class, levels = c('NE','LE','ME','HE'))
-#   
-#   return(x)
-# }
-# 
-# #5 CLASSI ================================================================
-# set_expression_class_on_posterior5classes <- function(x
-#                                                        , posterior_cutoff=.9
-#                                                        , nClass='Class5_bimodals')
-# {
-#   setFunc <- get(grep(nClass, ls(pos = 1), value = T))
-#   x <- setFunc(x, posterior_cutoff)
-#   return(x)
-# }
-# 
-# 
-# setExpressionClass5_bimodals <- function(x, ...)
-# {
-#   # Define 5 expression classes
-#   message(" -- # 5 classes (NE, LE, ME, HE1, HE2)")
-#   x <- assignToComp2(x, ne=T, ...)
-#   
-#   qt = quantile(subset(x, expr_class=='HE')$log_value)
-#   
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value<=qt["50%"] ) ] = 'HE1'
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value>qt["50%"]) ] = 'HE2'
-#   
-#   x$expr_class = factor(x$expr_class, levels = c('NE','LE', 'ME','HE1', 'HE2'))
-#   
-#   return(x)
-# }
-# 
-# 
-# #6 CLASSI ================================================================
-# set_expression_class_on_posterior6classes <- function(x
-#                                                        , posterior_cutoff=.9
-#                                                        , nClass='Class6_bimodals')
-# {
-#   setFunc <- get(grep(nClass, ls(pos = 1), value = T))
-#   x <- setFunc(x, posterior_cutoff)
-#   return(x)
-# }
-# 
-# 
-# setExpressionClass6_bimodals <- function(x, ...)
-# {
-#   # Define 6 expression classes
-#   message(" -- # 6 classes (NE, LE, ME, HE1, HE2, HE3)")
-#   x <- assignToComp2(x, ne=T, ...)
-#   
-#   qt = quantile(subset(x, expr_class=='HE')$log_value, seq(0,1,0.33))
-#   
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value<=qt["33%"] ) ] = 'HE1'
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value>qt["33%"] & x$log_value<=qt["66%"]) ] = 'HE2'
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value>qt["66%"]) ] = 'HE3'
-#   
-#   x$expr_class = factor(x$expr_class, levels = c('NE','LE', 'ME','HE1', 'HE2', 'HE3'))
-#   
-#   return(x)
-# }
-# 
-# 
-# #7 CLASSI ================================================================
-# set_expression_class_on_posterior7classes <- function(x
-#                                                , posterior_cutoff=.9
-#                                                , nClass='Class7_bimodals')
-# {
-#   setFunc <- get(grep(nClass, ls(pos = 1), value = T))
-#   x <- setFunc(x, posterior_cutoff)
-#   return(x)
-# }
-# 
-# 
-# setExpressionClass7_bimodals <- function(x, ...)
-# {
-#   # Define 7 expression classes
-#   message(" -- # 7 classes (NE, LE, ME, HE1, HE2, HE3, HE4)")
-#   x <- assignToComp2(x, ne=T, ...)
-#   
-#   qt = quantile(subset(x, expr_class=='HE')$log_value)
-#   
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value<=qt["25%"] ) ] = 'HE1'
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value>=qt["25%"] & x$log_value<=qt["50%"]) ] = 'HE2'
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value>=qt["50%"] & x$log_value<=qt["75%"]) ] = 'HE3'
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value>=qt["75%"] ) ] = 'HE4'
-#   
-#   x$expr_class = factor(x$expr_class, levels = c('NE','LE','ME','HE1','HE2','HE3','HE4'))
-#   
-#   return(x)
-# }
-# 
-# 
-# #8 CLASSI ================================================================
-# set_expression_class_on_posterior8classes <- function(x
-#                                                       , posterior_cutoff=.9
-#                                                       , nClass='Class8_bimodals')
-# {
-#   setFunc <- get(grep(nClass, ls(pos = 1), value = T))
-#   x <- setFunc(x, posterior_cutoff)
-#   return(x)
-# }
-# 
-# 
-# setExpressionClass8_bimodals <- function(x, ...)
-# {
-#   # Define 8 expression classes
-#   message(" -- # 8 classes (NE, LE1, LE2, ME, HE1, HE2, HE3, HE4)")
-#   x <- assignToComp2(x, ne=T, ...)
-#   
-#   qt = quantile(subset(x, expr_class=='HE')$log_value)
-#   qtl = quantile(subset(x, expr_class=='LE')$log_value)
-#   
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value<=qt["25%"] ) ] = 'HE1'
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value>=qt["25%"] & x$log_value<=qt["50%"]) ] = 'HE2'
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value>=qt["50%"] & x$log_value<=qt["75%"]) ] = 'HE3'
-#   x$expr_class [ which(x$expr_class=='HE' & x$log_value>=qt["75%"] ) ] = 'HE4'
-#   
-#   x$expr_class [ which(x$expr_class=='LE' & x$log_value<=qtl["50%"] ) ] = 'LE1'
-#   x$expr_class [ which(x$expr_class=='LE' & x$log_value>qtl["50%"] ) ] = 'LE2'
-#   
-#   x$expr_class = factor(x$expr_class, levels = c('NE','LE1', 'LE2','ME','HE1','HE2','HE3','HE4'))
-#   
-#   return(x)
-# }
-# 
-# 
-# 
-# 
-# get_mixture_expr_class_bimodals_PROVA <- function(rna
-#                                                   , sugg.list #+++++++++++++
-#                                                   , ne_value=0.0
-#                                                   , NCLASS= 2          #MODIFICA IN BASE AL N CLASSI
-#                                                   , ncor=2){
-#   
-#   nClass = paste0('Class', NCLASS, '_bimodals')
-#   
-#   message(" === FMM and DD === \n",
-#           "[*] NE threshold: "                , ne_value, "\n",
-#           "[*] Number of Expression Classes: ", nClass  , "\n",
-#           " -- Parallelizing "                , ncor    , " cores ...")
-#   
-#   samples <- unique(rna[ ,c("SampleID", "type")])
-#   samples <- unrowname(samples)
-#   rna <- rna[ ,c("SampleID", "geneID", "value")]
-#   
-#   rna$log_value <- NA
-#   rna$log_value[which(rna$value>ne_value)] <- log2(rna$value[which(rna$value>ne_value)])
-#   
-#   message("[*] FMM Getting thresholds ...")
-#   
-#   l <- dlply(rna[,c("SampleID","geneID", "log_value")], ~SampleID,
-#              function(x) x[,c("geneID","log_value")])
-#   
-#   if(.Platform$OS.type=="unix"){
-#     # on unix-like architectures
-#     l <- mcmapply(function(x,y){ #++++++++++++++
-#       tryCatch(GMM_posterior_bimodals(x,y), error = function(x) return(NA))
-#     }
-#     , mc.silent = T, mc.cores = ncor, x=l, y=sugg.list, SIMPLIFY = F
-#     )
-#   } else {
-#     # on other OS, e.g. Windows
-#     sfInit(parallel=TRUE, cpus=ncor, type="SOCK")
-#     sfLibrary(mixtools)
-#     sfLibrary(plyr)
-#     sfExport(list = c('GMM_posterior'))
-#     sfClusterSetupRNG()
-#     l <- sfLapply(l, function(x){
-#       tryCatch(GMM_posterior_bimodals(x), error = function(x) return(NA))
-#     }
-#     )
-#     sfStop()
-#   }
-#   
-#   n_na <-  length(which(is.na(l)))
-#   if ( n_na != 0 ) {
-#     warning(paste0(" -- Excluding ", n_na," samples not fitted by the mixture"))
-#     nm <- names(which(is.na(l)))
-#     l[which(is.na(l))] <- NULL
-#     samples <- samples[!samples[, "SampleID"]%in%nm, ]
-#   }
-#   
-#   stats <- lapply(l, function(x) x[1,c('mean1','mean2','st1','st2','lambda1','lambda2')])
-#   stats <- do.call(rbind,stats)
-#   stats <- cbind(samples, stats[match(rownames(stats), samples$SampleID),])
-#   stats <- unrowname(stats)
-#   
-#   message("[*] DD Setting expression classes ...")
-#   l <- lapply(l, function(x) x[,!colnames(x)%in%c('st1','st2', 'lambda1','lambda2')]) #++++++++'mean1','mean2', 'mean3',
-#   function_to_apply = get(paste0('set_expression_class_on_posterior', NCLASS , 'classes'))
-#   l <- suppressMessages(lapply_pb(l, function_to_apply, posterior_cutoff=.9, nClass=nClass))   #MODIFICA IN BASE AL N CLASSI
-#   
-#   # rna <- do.call("rbind", l)
-#   
-#   return(list( 'expr_class'=l
-#                ,'mixture_model'=stats))
-# }
-
-#PROVA_mdb_original ==========================================================================================
-expr_prova2  = get_mixture_expr_class_bimodals_PROVA(expr_prova, sugg.list2, ne_value = 0.01, NCLASS = 2)
-
-expr_prova3  = get_mixture_expr_class_bimodals_PROVA(expr_prova, sugg.list2, ne_value = 0.01, NCLASS = 3)
-
-expr_prova4  = get_mixture_expr_class_bimodals_PROVA(expr_prova, sugg.list2, ne_value = 0.01, NCLASS = 4)
-
-expr_prova5  = get_mixture_expr_class_bimodals_PROVA(expr_prova, sugg.list2, ne_value = 0.01, NCLASS = 5)
-
-expr_prova6  = get_mixture_expr_class_bimodals_PROVA(expr_prova, sugg.list2, ne_value = 0.01, NCLASS = 6)
-
-expr_prova7  = get_mixture_expr_class_bimodals_PROVA(expr_prova, sugg.list2, ne_value = 0.01, NCLASS = 7)
-
-expr_prova8  = get_mixture_expr_class_bimodals_PROVA(expr_prova, sugg.list2, ne_value = 0.01, NCLASS = 8)
-
-plots=list()
-indx=1
-
-for (i in list(expr_prova2, expr_prova3, expr_prova4, expr_prova5, expr_prova6, expr_prova7, expr_prova8)){
-  
-  
-  
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('~/Desktop/PHD/SC_projects/scGSECA/Results/EC_2to8_medulloblastoma.pdf')
-pdf.options(width = 9, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]])
-
-dev.off()
-
-
-#PROVA_mdb_tpmgreater1 ==========================================================================================
-expr_prova2  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 2)
-
-expr_prova3  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 3)
-
-expr_prova4  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 4)
-
-expr_prova5  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 5)
-
-expr_prova6  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 6)
-
-expr_prova7  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 7)
-
-expr_prova8  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 8)
-
-plots=list()
-indx=1
-
-for (i in list(expr_prova2, expr_prova3, expr_prova4, expr_prova5, expr_prova6, expr_prova7, expr_prova8)){
-  
-  
-  
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    annotate("text", x = 1, y = 1000, label = round(distance), color='red')+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('~/Desktop/PHD/SC_projects/scGSECA/Results/EC_2to8_medulloblastomafilt1.pdf')
-pdf.options(width = 9, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]])
-
-dev.off()
-
-
-#PROVA_mdb_tpmgreater1_group3_4 ==========================================================================================
-expr_prova2  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 2)
-saveRDS(expr_prova2, 'expressionObj_2EC__medulloblastomafilt1.rds')
-
-expr_prova3  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 3)
-saveRDS(expr_prova3, 'expressionObj_3EC__medulloblastomafilt1.rds')
-
-expr_prova4  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 4)
-saveRDS(expr_prova4, 'expressionObj_4EC__medulloblastomafilt1.rds')
-
-expr_prova5  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 5)
-saveRDS(expr_prova5, 'expressionObj_5EC__medulloblastomafilt1.rds')
-
-expr_prova6  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 6)
-saveRDS(expr_prova6, 'expressionObj_6EC__medulloblastomafilt1.rds')
-
-expr_prova7  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 7)
-saveRDS(expr_prova7, 'expressionObj_7EC__medulloblastomafilt1.rds')
-
-expr_prova8  = get_mixture_expr_class_bimodals_PROVA(expr_mdb_reduced, sugg.list, ne_value = 0.01, NCLASS = 8)
-saveRDS(expr_prova8, 'expressionObj_8EC__medulloblastomafilt1.rds')
-
-plots=list()
-indx=1
-
-for (i in list(expr_prova2, expr_prova3, expr_prova4, expr_prova5, expr_prova6, expr_prova7, expr_prova8)){
-  
-  
-  
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    annotate("text", x =1 , y = 1000, label = round(distance), color='red')+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('~/Desktop/PHD/SC_projects/scGSECA/Results/EC_2to8_medulloblastoma_group3_4_filt1.pdf')
-pdf.options(width = 9, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]])
-
-dev.off()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-cell = mdb_reduced[,47]
-cell = log2(cell)
-cell = cell[is.finite(cell)]
-plot(density(cell))
-
-sugg.list2[[46]]
-
-# #gbm 
-# 
-# expr_gbm <- get_expression_dataset(M = gbm_bimodals , L = gbm_anno, gene_symbol = "ensembl_gene_id", annot=NULL)
-# sugg.list_gbm = split(as.data.frame(gbm_suggestions_bimodals), seq(nrow(gbm_suggestions_bimodals)))
-# 
-# expr_gbm2  = get_mixture_expr_class_bimodals_PROVA(expr_gbm, sugg.list_gbm, ne_value = 0.01, NCLASS = 2)
-# 
-# expr_gbm3  = get_mixture_expr_class_bimodals_PROVA(expr_gbm, sugg.list_gbm, ne_value = 0.01, NCLASS = 3)
-# 
-# expr_gbm4  = get_mixture_expr_class_bimodals_PROVA(expr_gbm, sugg.list_gbm, ne_value = 0.01, NCLASS = 4)
-# 
-# expr_gbm5  = get_mixture_expr_class_bimodals_PROVA(expr_gbm, sugg.list_gbm, ne_value = 0.01, NCLASS = 5)
-# 
-# expr_gbm6  = get_mixture_expr_class_bimodals_PROVA(expr_gbm, sugg.list_gbm, ne_value = 0.01, NCLASS = 6)
-# 
-# expr_gbm7  = get_mixture_expr_class_bimodals_PROVA(expr_gbm, sugg.list_gbm, ne_value = 0.01, NCLASS = 7)
-# 
-# expr_gbm8  = get_mixture_expr_class_bimodals_PROVA(expr_gbm, sugg.list_gbm, ne_value = 0.01, NCLASS = 8)
-# 
-# plots_gbm=list()
-# indx=1
-# 
-# for (i in list(expr_gbm2, expr_gbm3, expr_gbm4, expr_gbm5, expr_gbm6, expr_gbm7, expr_gbm8)){
-#   
-#   
-#   
-#   class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-#   
-#   class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-#                                           mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-#                                           sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-#   
-#   
-#   plots_gbm[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-#     geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-#     geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-#     theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-#     ggtitle('Number of genes for class - bimodal cells')
-#   
-#   indx=indx+1}
-
-
-
-
-#GBMposterior7 ===========================================================================================================
-
-M = readRDS(file = '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/gbm_TPM_proteincoding.rds')
-#M = readRDS('/scratchnet/cgb/SC/Data/gbm_TPM_proteincoding.rds') PERALTA
-
-
-suggestions = readRDS('ParameterSuggestions_boot10_gbm_TPM_proteincoding.rds')
-#suggestions = readRDS('/scratchnet/cgb/SC/GBM_ultima_prova/gbm_TPM_proteincoding/ParameterSuggestions_boot10_gbm_TPM_proteincoding.rds') PERALTA
-suggestions = suggestions[order(match(suggestions$sampleID, colnames(M)[2:ncol(M)])),]
-
-
-annotazione = readRDS('/Volumes/Dexter/Datasets/Smart-seq/GBM_darmanis2017/annotations_gbm_TPM_proteincoding.rds')
-#annotazione = readRDS('/scratchnet/cgb/SC/GBM_ultima_prova/annotations_gbm_TPM_proteincoding.rds') PERALTA
-
-#use annotation neoplastic - non neoplastic, CASE = Neoplastic and CNTR = other cell types
-L = rep('CNTR', ncol(M)-1)
-L[annotazione$cell_type == 'Neoplastic'] = 'CASE'
-
-
-unimodals = which(suggestions$mfs_model == 1) 
-bimodals = which(suggestions$mfs_model == 2)
-
-#_gbm_UNIMODALS ======================
-M_uni = M[,c(1, (unimodals+1))]
-#sugg_uni = suggestions[unimodals,]
-#sugg_uni = split(as.data.frame(sugg_uni), seq(nrow(sugg_uni)))
-L_uni = L[unimodals]
-
-source('../Scripts_discretization/02_config_discretize_gaussians.R') #PERALTA
-
-expr_uni = get_expression_dataset(M = M_uni , L = L_uni, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') #PERALTA
-geneset <- prepare_pl(pl, expr_uni, annot = NULL)
-
-for (i in 2:8){ 
-  
-  df_name = 'gbm_post7'
-  expr  = get_mixture_expr_class_gaussian(expr_uni, ne_value = 0.01, NCLASS = i, posterior.cutoff=0.7)
-  saveRDS(expr, paste0('expressionObj_uni', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('discretized_exprMatr_uni', i, 'EC_', df_name, '.rds') )
-  
-}
-
-#_gbm_BIMODALS ========================
-M_bi = M[,c(1, (bimodals+1))]
-sugg_bi = suggestions[bimodals,]
-sugg_bi = split(as.data.frame(sugg_bi), seq(nrow(sugg_bi)))
-L_bi = L[bimodals]
-
-source('../Scripts_paper/02_config_discretize_bimodals.R')
-#source('../Scripts_discretization/02_config_discretize_bimodals.R')  PERALTA
-
-expr_bi = get_expression_dataset(M = M_bi , L = L_bi, gene_symbol = "ensembl_gene_id", annot=NULL)
-pl = read.gmt.file("~/Documents/BACKUP_2021/sarcomi/Data/cereda.158.KEGG.gmt")
-#pl = read.gmt.file('/scratchnet/cgb/SC/Data/cereda.158.KEGG.gmt') PERALTA
-geneset <- prepare_pl(pl, expr_bi, annot = NULL)
-
-for (i in 2:8){ 
-  
-  df_name = 'gbm_post7'
-  
-  expr  = get_mixture_expr_class_bimodals_PROVA(expr_bi, sugg_bi, ne_value = 0.01, NCLASS = i, posterior.cutoff=0.7)
-  saveRDS(expr, paste0('posterior7/expressionObj_bim', i, 'EC_', df_name, '.rds'))
-  
-  names_samples = names(expr$expr_class)
-  list_samples = lapply(expr$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('posterior7/discretized_exprMatr_bim', i, 'EC_', df_name, '.rds') )
-}
-
-
-
-
-#plot results
-
-f <-  list.files(path='Discretizations/GBM/posterior7',
-                 recursive=F,
-                 pattern="expressionObj_bi", 
-                 full.names=T)
-plots=list()
-distances_gbm = list()
-indx=1
-for (g in f){
-  
-  i=readRDS(g)
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  
-  distances_gbm = c(distances_gbm, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to8_gbm_bim_posterior7.pdf')
-pdf.options(width = 10, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]])
-
-dev.off()
-
-
-f <-  list.files(path='Discretizations/GBM/posterior7',
-                 recursive=F,
-                 pattern="discretized_exprMatr_bim", 
-                 full.names=T)
-plots=list()
-ARIS = list()
-annotation = readRDS('/Volumes/Dexter/Datasets/Smart-seq/GBM_darmanis2017/annotations_gbm_TPM_proteincoding.rds')
-
-for (g in f){
-  
-  name <- str_match(g, "Discretizations/GBM/posterior7/\\s*(.*?)\\s*.rds")[,2]
-  i=readRDS(g)
-  input_umap = t(i[,2:ncol(i)])
-  
-  set.seed(51294)
-  umap_df <- umap(input_umap, n_neighbors = 50, learning_rate = 0.5, init = "spectral", n_components = 2 )
-  
-  colnames(umap_df)=c('UMAP1', 'UMAP2')
-  
-  saveRDS(umap_df, paste0('Discretizations/GBM/posterior7/umap_', name, '.rds') )
-  
-  labels = kmeans(umap_df, centers = 2)
-  labels2 = kmeans(umap_df, centers = 7)
-  
-  
-  color = subset(annotation, sampleID %in%rownames(input_umap))
-  color = color[order(match(color$sampleID, rownames(input_umap))),]
-  
-  p1 = ggplot(as.data.frame(umap_df), aes(x=UMAP1, y=UMAP2, color=color$cell_type))+geom_point()+theme_void()
-  p4 = ggplot(as.data.frame(umap_df), aes(x=UMAP1, y=UMAP2, color=factor(labels2$cluster)))+geom_point()+theme_void()+scale_color_brewer(palette = "Set2")
-  p2 = ggplot(as.data.frame(umap_df), aes(x=UMAP1, y=UMAP2, color=color$neoplastic))+geom_point()+theme_void()
-  p3 = ggplot(as.data.frame(umap_df), aes(x=UMAP1, y=UMAP2, color=factor(labels$cluster)))+geom_point()+theme_void()+scale_color_brewer(palette = "Set2")
-  
-  ari = c(adjustedRandIndex(color$cell_type, labels2$cluster), adjustedRandIndex(color$neoplastic, labels$cluster))
-  ARIS = c(ARIS, ari)
-  
-  pdf(paste0('Discretizations/GBM/posterior7/umap_', name, '.pdf'))
-  grid.arrange(p1,p4,p2,p3)
-  dev.off()
-}
-
-df = data.frame(matrix(unlist(ARIS), ncol = 2, byrow = T))
-
-df$nclasses = 2:8
-
-colnames(df)[1:2] = c('ARI_cell_type', 'ARI_neplastic')
-
-saveRDS(df, 'Discretizations/GBM/posterior7/ARI_gbm_discretizations.rds')
-
-colors <- c("ARI_cell_type" = "blue", "ARI_neplastic" = "red")
-ggplot(df)+
-  geom_line(aes(x=nclasses, y=ARI_cell_type, color='ARI_cell_type'))+
-  geom_line(aes(x=nclasses, y=ARI_neplastic, color='ARI_neplastic'))+
-  theme_minimal()
-
-
-#PROSTATEposterior8 =========================================
-
-
-f <-  list.files(path='Discretizations/PROSTATE/posterior8',
-                 recursive=F,
-                 pattern="expressionObj_bi", 
-                 full.names=T)
-plots=list()
-distances_prostate = list()
-indx=1
-for (g in f){
-  
-  i=readRDS(g)
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  #distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  distance = (max(for.distance$mean))-(min(for.distance$mean))
-  
-  distances_prostate = c(distances_prostate, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to8_prostate_bim_posterior8.pdf')
-pdf.options(width = 21, height = 3)
-grid.arrange(plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]],
-             plots[[8]],
-             plots[[1]], nrow=1
-             )
-
-dev.off()
-
-
-#GBM_posterior8 ======================
-
-f <-  list.files(path='Discretizations/GBM/posterior8',
-                 recursive=F,
-                 pattern="expressionObj_bi", 
-                 full.names=T)
-plots=list()
-distances_gbm = list()
-indx=1
-for (g in f){
-  
-  i=readRDS(g)
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  #distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  distance = (max(for.distance$mean))-(min(for.distance$mean))
-  
-  distances_gbm = c(distances_gbm, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to8_gbm_bim_posterior8.pdf')
-pdf.options(width = 21, height = 3)
-grid.arrange(plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]],
-             plots[[8]],
-             plots[[1]], nrow=1)
-
-dev.off()
-
-#DEVELOPMENT_posterior8 ======================
-
-f <-  list.files(path='Discretizations/DEVELOPMENT/posterior8',
-                 recursive=F,
-                 pattern="expressionObj_bi", 
-                 full.names=T)
-plots=list()
-distances_development = list()
-indx=1
-for (g in f){
-  
-  i=readRDS(g)
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  #distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  distance = (max(for.distance$mean))-(min(for.distance$mean))
-  
-  distances_development = c(distances_development, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to8_development_bim_posterior8.pdf')
-pdf.options(width = 10, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]])
-
-dev.off()
-
-
-#TONSIL_posterior8 ======================
-
-f <-  list.files(path='Discretizations/TONSIL/posterior8',
-                 recursive=F,
-                 pattern="expressionObj_bi", 
-                 full.names=T)
-plots=list()
-distances_tonsil = list()
-indx=1
-for (g in f){
-  
-  i=readRDS(g)
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  #distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  distance = (max(for.distance$mean))-(min(for.distance$mean))
-  
-  distances_tonsil = c(distances_tonsil, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('Number of genes for class - bimodal cells')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to8_tonsil_bim_posterior8.pdf')
-pdf.options(width = 10, height = 7)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]])
-
-dev.off()
-
-
-
-
-
-#All_data_post8 ===========
-
-distances = data.frame(gbm = unlist(distances_gbm),
-                       prostate = unlist(distances_prostate), 
-                       development = unlist(distances_development),
-                       tonsil = unlist(distances_tonsil))
-distances$type = c('2ECs', '3ECs', '4ECs', '5ECs', '6ECs', '7ECs', '8ECs')
-
-saveRDS(distances,'Discretizations/distances_EC3to8alldatasets_posterior8.rds')
-
-proportions = readRDS('Proportion_unimod_bimod.rds')
-
-
-
-for_plot = subset(melt(distances), type!='2ECs')
-for (i in 1:nrow(for_plot)){
-  for_plot$prop_bim[i] = proportions[which(proportions$data==for_plot$variable[i] & proportions$variabl == 'bimodals'), 'value']
-}
-
-
-pdf('Figures/distances_EC3to8alldatasets_posterior9.pdf', width = 5, height = 3)
-ggplot(for_plot)+
-  #geom_boxplot(aes(x=type, y=abs(value)), color='gray')+
-  geom_point(aes(x=type, y=abs(value), group = variable, color=variable, size = prop_bim), alpha=0.80)+#alpha=0.95
-  #geom_line(aes(x=type, y=abs(value), group = variable, color=variable))+
-  theme_minimal()+theme(panel.grid.major.x = element_blank() )+
-  scale_color_manual(values = c('#88CCEE','#CC6677', '#DDCC77', '#44AA99')) 
-dev.off() 
-
-
-
-
-#ATTENZIONE###############################################
-#___Discretizzazioni tutte stesso fit ===========================
-#ogni volta il fit cambiando leggermente rendeva la suddivisione in classi non paragonabili direttamente
-#prendo uno dei fit e discretizzo a posteriori secondo vari criteri sino a 10 classi, calcolo le distanze come 
-
-
-get_mixture_expr_class_bimodals_senzaFIT <- function(exprOBJ
-                                                     , NCLASS= 2          #MODIFICA IN BASE AL N CLASSI
-                                                     , ncor=2
-                                                     , posterior.cutoff = 0.8){
-  
-  l=exprOBJ$expr_class
-  
-  nClass = paste0('Class', NCLASS, '_bimodals')
-  
   message("[*] DD Setting expression classes ...")
-  l <- lapply(l, function(x) x[,!colnames(x)%in%c('st1','st2', 'lambda1','lambda2')]) #++++++++'mean1','mean2', 'mean3',
-  function_to_apply = get(paste0('set_expression_class_on_posterior', NCLASS , 'classes'))
-  l <- suppressMessages(lapply_pb(l, function_to_apply, posterior_cutoff=posterior.cutoff, nClass=nClass))   #MODIFICA IN BASE AL N CLASSI
-  
-  # rna <- do.call("rbind", l)
-  
-  return(list( 'expr_class'=l
-               ,'mixture_model'= exprOBJ$mixture_model))}
+  l <- lapply(l, function(x) {
+    x[, !colnames(x) %in% c("st1", "st2", "lambda1", "lambda2")]
+  })
+  function_to_apply <- get(paste0("set_expression_class_on_posterior",
+                                  NCLASS, "classes"))
+  l <- suppressMessages(lapply_pb(l, function_to_apply,
+                                  posterior_cutoff = posterior.cutoff,
+                                  nClass = nClass))
 
-
-#GBM_posterior8NF ======================
-
-i=readRDS('Discretizations/GBM/posterior8/expressionObj_bim2EC_gbm_post8.rds')
-
-plots=list()
-distances_gbm = list()
-indx=1
-for (c in 2:10){
-  
-  
-  i = get_mixture_expr_class_bimodals_senzaFIT(i, NCLASS = c, ncor=2, posterior.cutoff=0.8)
-  
-  saveRDS(i, paste0('Discretizations/GBM/posterior8/NF/expressionObj_bim', c, 'EC_NF_gbm.rds'))
-  
-  names_samples = names(i$expr_class)
-  list_samples = lapply(i$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('Discretizations/GBM/posterior8/NF/discretized_exprMatr_bim', c, 'EC_NF_gbm.rds') )
-  
-  
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  #distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  distance = (max(for.distance$mean))-(min(for.distance$mean))
-  
-  distances_gbm = c(distances_gbm, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to10_gbm_bim_posterior8_NF.pdf')
-pdf.options(width = 21, height = 3)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]],
-             plots[[8]], nrow=1)
-
-dev.off()
-
-
-
-
-
-#DEVELOPMENT_posterior8NF ======================
-
-i=readRDS('Discretizations/DEVELOPMENT/posterior8/expressionObj_bim2EC_development_post8.rds')
-
-plots=list()
-distances_development = list()
-indx=1
-for (c in 2:10){
-  
-  
-  i = get_mixture_expr_class_bimodals_senzaFIT(i, NCLASS = c, ncor=2, posterior.cutoff=0.8)
-  
-  saveRDS(i, paste0('Discretizations/DEVELOPMENT/posterior8/NF/expressionObj_bim', c, 'EC_NF_development.rds'))
-  
-  names_samples = names(i$expr_class)
-  list_samples = lapply(i$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('Discretizations/DEVELOPMENT/posterior8/NF/discretized_exprMatr_bim', c, 'EC_NF_development.rds') )
-  
-  
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  #distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  distance = (max(for.distance$mean))-(min(for.distance$mean))
-  
-  distances_development = c(distances_development, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to10_development_bim_posterior8_NF.pdf')
-pdf.options(width = 21, height = 3)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]],
-             plots[[8]], nrow=1)
-
-dev.off()
-
-
-
-
-#PROSTATE_posterior8NF ======================
-
-i=readRDS('Discretizations/PROSTATE/posterior8/expressionObj_bim2EC_prostate_post8.rds')
-
-plots=list()
-distances_prostate = list()
-indx=1
-for (c in 2:10){
-  
-  
-  i = get_mixture_expr_class_bimodals_senzaFIT(i, NCLASS = c, ncor=2, posterior.cutoff=0.8)
-  
-  saveRDS(i, paste0('Discretizations/PROSTATE/posterior8/NF/expressionObj_bim', c, 'EC_NF_prostate.rds'))
-  
-  names_samples = names(i$expr_class)
-  list_samples = lapply(i$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('Discretizations/PROSTATE/posterior8/NF/discretized_exprMatr_bim', c, 'EC_NF_prostate.rds') )
-  
-  
-  
-  
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  #distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  distance = (max(for.distance$mean))-(min(for.distance$mean))
-  
-  distances_prostate = c(distances_prostate, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to10_prostate_bim_posterior8_NF.pdf')
-pdf.options(width = 21, height = 3)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]],
-             plots[[8]], nrow=1)
-
-dev.off()
-
-
-#TONSIL_posterior8NF ======================
-
-i=readRDS('Discretizations/TONSIL/posterior8/expressionObj_bim2EC_tonsil_post8.rds')
-
-plots=list()
-distances_tonsil = list()
-indx=1
-for (c in 2:10){
-  
-  
-  i = get_mixture_expr_class_bimodals_senzaFIT(i, NCLASS = c, ncor=2, posterior.cutoff=0.8)
-  
-  saveRDS(i, paste0('Discretizations/TONSIL/posterior8/NF/expressionObj_bim', c, 'EC_NF_tonsil.rds'))
-  
-  names_samples = names(i$expr_class)
-  list_samples = lapply(i$expr_class, function(x){x=x[,c('geneID', 'expr_class')]})
-  list_samples <- Map(cbind, list_samples, new_clumn = names(list_samples))
-  list_samples = lapply(list_samples, function(x) {colnames(x)[2] <- x[1, 'new_clumn'] 
-  return(x[,1:2])})
-  
-  discretized_matrix = Reduce(function(x,y) merge(x = x, y = y, by = "geneID"),  list_samples)
-  
-  rownames(discretized_matrix) <- discretized_matrix[,1]
-  
-  
-  discretized_matrix = cbind.data.frame(discretized_matrix$geneID, sapply(discretized_matrix[,2:ncol(discretized_matrix)], as.numeric))
-  
-  saveRDS(discretized_matrix, paste0('Discretizations/TONSIL/posterior8/NF/discretized_exprMatr_bim', c, 'EC_NF_tonsil.rds') )
-  
-  class_popul_prova = ldply(i$expr_class, function(x){ return(table(x$expr_class))}) 
-  
-  class_popul_summary_prova = data.frame( class=factor(colnames(class_popul_prova)[2:(ncol(class_popul_prova))], levels = colnames(class_popul_prova)[2:(ncol(class_popul_prova))]), 
-                                          mean=colMeans(class_popul_prova[2:(ncol(class_popul_prova))]),
-                                          sd=colSds (as.matrix(class_popul_prova[2:(ncol(class_popul_prova))])))
-  
-  for.distance = subset(class_popul_summary_prova, class!='NE')
-  #distance = (max(for.distance$mean)-for.distance[which.max(for.distance$mean),'sd'])-(min(for.distance$mean)-for.distance[which.min(for.distance$mean),'sd'])
-  distance = (max(for.distance$mean))-(min(for.distance$mean))
-  
-  distances_tonsil = c(distances_tonsil, distance)
-  
-  plots[[indx]] = ggplot(subset(class_popul_summary_prova, class!='NE'), aes(x=factor(class), y=mean)) + 
-    geom_bar(stat="identity", color="black", position=position_dodge(), fill = 'orange3') +
-    geom_errorbar(aes(ymin=mean-sd, ymax=mean+sd), width=.2, position=position_dodge(.9))+theme_minimal()+
-    theme(axis.text.x = element_text(size=14, angle=90))+xlab('')+
-    ggtitle('')
-  
-  indx=indx+1}
-
-pdf('Figures/EC_2to10_tonsil_bim_posterior8_NF.pdf')
-pdf.options(width = 21, height = 3)
-grid.arrange(plots[[2]],
-             plots[[3]],
-             plots[[4]],
-             plots[[5]],
-             plots[[6]],
-             plots[[7]],
-             plots[[8]], nrow=1)
-
-dev.off()
-
-#All_data_post8 ===========
-
-distances = data.frame(gbm = unlist(distances_gbm),
-                       prostate = unlist(distances_prostate), 
-                       development = unlist(distances_development),
-                       tonsil = unlist(distances_tonsil))
-distances$type = c('2ECs', '3ECs', '4ECs', '5ECs', '6ECs', '7ECs', '8ECs', '9ECs', '10ECs')
-
-saveRDS(distances,'Discretizations/distances_EC3to10alldatasets_posterior8_NF.rds')
-
-proportions = readRDS('Proportion_unimod_bimod.rds')
-
-
-
-for_plot = subset(melt(distances), type!='2ECs')
-for (i in 1:nrow(for_plot)){
-  for_plot$prop_bim[i] = proportions[which(proportions$data==for_plot$variable[i] & proportions$variabl == 'bimodals'), 'value']
+  return(list(
+    expr_class = l,
+    mixture_model = expr_obj$mixture_model
+  ))
 }
 
 
-pdf('Figures/distances_EC3to10alldatasets_posterior8_NF.pdf', width = 5, height = 3)
-ggplot(for_plot)+
-  
-  geom_point(aes(x=factor(type, levels=c('2ECs', '3ECs', '4ECs', '5ECs', '6ECs', '7ECs', '8ECs', '9ECs', '10ECs')), y=abs(value), group = variable, color=variable, size = prop_bim), alpha=0.80)+#alpha=0.95
-  #geom_line(aes(x=type, y=abs(value), group = variable, color=variable))+
-  geom_boxplot(aes(x=factor(type, levels=c('2ECs', '3ECs', '4ECs', '5ECs', '6ECs', '7ECs', '8ECs', '9ECs', '10ECs')), y=abs(value)), alpha=0.5)+
-  theme_minimal()+theme(panel.grid.major.x = element_blank() )+xlab('')+ylab('Abs distance')+
-  scale_color_manual(values = c('#88CCEE','#CC6677', '#DDCC77', '#44AA99')) 
-dev.off() 
+#' Discretize bimodal cells without re-fitting across a range of ECs
+#'
+#' @param expr_obj Expression object from a previous bimodal fit.
+#' @param ec_range Integer vector of EC numbers (default 2:10).
+#' @param df_name Character string identifying the dataset (used in filenames).
+#' @param output_dir Directory to save output RDS files.
+#' @param posterior_cutoff Posterior probability cutoff (default 0.8).
+#' @return A named list with `distances` (numeric vector of inter-class
+#'   distances) and `plots` (list of ggplot objects).
+discretize_bimodal_no_refit <- function(expr_obj, ec_range = 2:10, df_name,
+                                        output_dir = ".",
+                                        posterior_cutoff = 0.8) {
+  plots <- list()
+  distances <- list()
+  indx <- 1
+
+  for (n_ec in ec_range) {
+    expr_obj <- get_mixture_expr_class_bimodals_senzaFIT(
+      expr_obj, NCLASS = n_ec, ncor = 2,
+      posterior.cutoff = posterior_cutoff
+    )
+    saveRDS(expr_obj, file.path(output_dir,
+                                paste0("expressionObj_bim", n_ec, "EC_NF_", df_name, ".rds")))
+
+    discretized_matrix <- build_discretized_matrix(expr_obj)
+    saveRDS(discretized_matrix, file.path(output_dir,
+                                          paste0("discretized_exprMatr_bim", n_ec, "EC_NF_", df_name, ".rds")))
+
+    summary_df <- summarize_ec_populations(expr_obj)
+
+    for_distance <- subset(summary_df, class != "NE")
+    distance <- max(for_distance$mean) - min(for_distance$mean)
+    distances <- c(distances, distance)
+
+    plots[[indx]] <- plot_ec_distribution(summary_df, title = "")
+    indx <- indx + 1
+  }
+
+  return(list(distances = unlist(distances), plots = plots))
+}
 
 
+# --- EC Population Summary and Plotting ---------------------------------------
 
+#' Summarize expression class populations across samples
+#'
+#' @param expr_obj Expression object containing `expr_class` list.
+#' @return A data.frame with columns: class (factor), mean, sd.
+summarize_ec_populations <- function(expr_obj) {
+  class_popul <- ldply(expr_obj$expr_class, function(x) {
+    return(table(x$expr_class))
+  })
+  class_popul_summary <- data.frame(
+    class = factor(
+      colnames(class_popul)[2:ncol(class_popul)],
+      levels = colnames(class_popul)[2:ncol(class_popul)]
+    ),
+    mean = colMeans(class_popul[, 2:ncol(class_popul)]),
+    sd = colSds(as.matrix(class_popul[, 2:ncol(class_popul)]))
+  )
+  return(class_popul_summary)
+}
+
+
+#' Plot expression class distribution (bar chart with error bars)
+#'
+#' @param summary_df Data.frame from summarize_ec_populations.
+#' @param title Plot title (default: "Number of genes per class - bimodal
+#'   cells").
+#' @param exclude_ne Logical; exclude the NE (not expressed) class (default
+#'   TRUE).
+#' @return A ggplot object.
+plot_ec_distribution <- function(summary_df,
+                                 title = "Number of genes per class - bimodal cells",
+                                 exclude_ne = TRUE) {
+  if (exclude_ne) {
+    summary_df <- subset(summary_df, class != "NE")
+  }
+  ggplot(summary_df, aes(x = factor(class), y = mean)) +
+    geom_bar(stat = "identity", color = "black",
+             position = position_dodge(), fill = "orange3") +
+    geom_errorbar(aes(ymin = mean - sd, ymax = mean + sd),
+                  width = 0.2, position = position_dodge(0.9)) +
+    theme_minimal() +
+    theme(axis.text.x = element_text(size = 14, angle = 90)) +
+    xlab("") +
+    ggtitle(title)
+}
+
+
+#' Compute inter-class distance from EC population summary
+#'
+#' Distance is defined as max(mean) - min(mean) across non-NE classes.
+#'
+#' @param summary_df Data.frame from summarize_ec_populations.
+#' @return Numeric distance value.
+compute_ec_distance <- function(summary_df) {
+  for_distance <- subset(summary_df, class != "NE")
+  distance <- max(for_distance$mean) - min(for_distance$mean)
+  return(distance)
+}
+
+
+#' Summarize and plot bimodal EC distributions from expression object files
+#'
+#' Reads expression object RDS files, summarizes EC populations, computes
+#' distances, and generates bar plots.
+#'
+#' @param input_dir Directory containing expressionObj_bi*.rds files.
+#' @param pattern Glob pattern for expression object files (default
+#'   "expressionObj_bi").
+#' @return A named list with `plots` (list of ggplot objects) and `distances`
+#'   (numeric vector).
+summarize_bimodal_ec_from_files <- function(input_dir, pattern = "expressionObj_bi") {
+  f <- list.files(path = input_dir, recursive = FALSE,
+                  pattern = pattern, full.names = TRUE)
+  plots <- list()
+  distances <- list()
+  indx <- 1
+
+  for (g in f) {
+    expr_obj <- readRDS(g)
+    summary_df <- summarize_ec_populations(expr_obj)
+    distance <- compute_ec_distance(summary_df)
+    distances <- c(distances, distance)
+    plots[[indx]] <- plot_ec_distribution(summary_df)
+    indx <- indx + 1
+  }
+
+  return(list(plots = plots, distances = unlist(distances)))
+}
+
+
+# --- UMAP and ARI Evaluation -------------------------------------------------
+
+#' Compute UMAP embeddings and ARI scores from discretized matrices
+#'
+#' For each discretized expression matrix file, computes a UMAP embedding,
+#' clusters with k-means, and evaluates agreement with known annotations
+#' using the Adjusted Rand Index (ARI).
+#'
+#' @param input_dir Directory containing discretized_exprMatr_bim*.rds files.
+#' @param annotation Data.frame of cell annotations with columns: sampleID,
+#'   cell_type, neoplastic.
+#' @param pattern Glob pattern for discretized matrix files (default
+#'   "discretized_exprMatr_bim").
+#' @param regex_pattern Regex to extract the name from the file path.
+#' @param seed Random seed for UMAP (default 51294).
+#' @param n_neighbors UMAP n_neighbors parameter (default 50).
+#' @param save_umap Logical; save UMAP coordinates as RDS (default TRUE).
+#' @param save_plots Logical; save UMAP plots as PDF (default TRUE).
+#' @return A data.frame with columns: ARI_cell_type, ARI_neoplastic, nclasses.
+compute_umap_ari <- function(input_dir, annotation,
+                             pattern = "discretized_exprMatr_bim",
+                             regex_pattern = NULL,
+                             seed = 51294,
+                             n_neighbors = 50,
+                             save_umap = TRUE,
+                             save_plots = TRUE) {
+  f <- list.files(path = input_dir, recursive = FALSE,
+                  pattern = pattern, full.names = TRUE)
+  ARIS <- list()
+
+  for (g in f) {
+    name <- tools::file_path_sans_ext(basename(g))
+    mat <- readRDS(g)
+    input_umap <- t(mat[, 2:ncol(mat)])
+
+    set.seed(seed)
+    umap_df <- umap(input_umap, n_neighbors = n_neighbors,
+                    learning_rate = 0.5, init = "spectral", n_components = 2)
+    colnames(umap_df) <- c("UMAP1", "UMAP2")
+
+    if (save_umap) {
+      saveRDS(umap_df, file.path(input_dir, paste0("umap_", name, ".rds")))
+    }
+
+    labels_2 <- kmeans(umap_df, centers = 2)
+    labels_7 <- kmeans(umap_df, centers = 7)
+
+    color <- subset(annotation, sampleID %in% rownames(input_umap))
+    color <- color[order(match(color$sampleID, rownames(input_umap))), ]
+
+    ari <- c(
+      adjustedRandIndex(color$cell_type, labels_7$cluster),
+      adjustedRandIndex(color$neoplastic, labels_2$cluster)
+    )
+    ARIS <- c(ARIS, list(ari))
+
+    if (save_plots) {
+      p1 <- ggplot(as.data.frame(umap_df),
+                    aes(x = UMAP1, y = UMAP2, color = color$cell_type)) +
+        geom_point() + theme_void()
+      p4 <- ggplot(as.data.frame(umap_df),
+                    aes(x = UMAP1, y = UMAP2,
+                        color = factor(labels_7$cluster))) +
+        geom_point() + theme_void() + scale_color_brewer(palette = "Set2")
+      p2 <- ggplot(as.data.frame(umap_df),
+                    aes(x = UMAP1, y = UMAP2, color = color$neoplastic)) +
+        geom_point() + theme_void()
+      p3 <- ggplot(as.data.frame(umap_df),
+                    aes(x = UMAP1, y = UMAP2,
+                        color = factor(labels_2$cluster))) +
+        geom_point() + theme_void() + scale_color_brewer(palette = "Set2")
+
+      pdf(file.path(input_dir, paste0("umap_", name, ".pdf")))
+      grid.arrange(p1, p4, p2, p3)
+      dev.off()
+    }
+  }
+
+  df <- data.frame(matrix(unlist(ARIS), ncol = 2, byrow = TRUE))
+  colnames(df) <- c("ARI_cell_type", "ARI_neoplastic")
+  df$nclasses <- seq_along(f) + 1
+  return(df)
+}
+
+
+# --- Cross-Dataset Distance Comparison ----------------------------------------
+
+#' Plot inter-class distances across datasets and EC configurations
+#'
+#' @param distances_list Named list of numeric distance vectors, one per
+#'   dataset.
+#' @param ec_labels Character vector of EC labels (e.g., "2ECs", "3ECs", ...).
+#' @param output_file Path for saving the output PDF.
+#' @param proportions Optional data.frame with bimodal proportions per dataset.
+#'   Must have columns: data, variabl, value.
+#' @param color_palette Named character vector of colors per dataset.
+#' @return Invisibly returns the ggplot object.
+plot_cross_dataset_distances <- function(distances_list, ec_labels,
+                                         output_file = NULL,
+                                         proportions = NULL,
+                                         color_palette = c(
+                                           gbm = "#88CCEE",
+                                           prostate = "#CC6677",
+                                           development = "#DDCC77",
+                                           tonsil = "#44AA99"
+                                         )) {
+  distances <- as.data.frame(distances_list)
+  distances$type <- ec_labels
+
+  for_plot <- subset(reshape2::melt(distances, id.vars = "type"), type != "2ECs")
+
+  if (!is.null(proportions)) {
+    for (i in seq_len(nrow(for_plot))) {
+      for_plot$prop_bim[i] <- proportions[
+        which(proportions$data == for_plot$variable[i] &
+                proportions$variabl == "bimodals"), "value"
+      ]
+    }
+    p <- ggplot(for_plot) +
+      geom_point(aes(x = factor(type, levels = ec_labels),
+                      y = abs(value), group = variable,
+                      color = variable, size = prop_bim), alpha = 0.80) +
+      geom_boxplot(aes(x = factor(type, levels = ec_labels),
+                        y = abs(value)), alpha = 0.5) +
+      theme_minimal() +
+      theme(panel.grid.major.x = element_blank()) +
+      xlab("") + ylab("Abs distance") +
+      scale_color_manual(values = color_palette)
+  } else {
+    p <- ggplot(for_plot) +
+      geom_line(aes(x = type, y = abs(value), group = variable,
+                     color = variable)) +
+      theme_minimal() +
+      scale_color_manual(values = color_palette)
+  }
+
+  if (!is.null(output_file)) {
+    pdf(output_file, width = 5, height = 3)
+    print(p)
+    dev.off()
+  }
+
+  invisible(p)
+}

@@ -1,131 +1,156 @@
-setwd('/scratchnet/cgb/SC/')
+# =============================================================================
+# Title: GMM Fitting and Model Selection Pipeline
+# Description:
+#   Command-line script that runs bootstrapped GMM component analysis on a
+#   single-cell expression dataset. Fits 1- and 2-component mixture models
+#   per gene across bootstrap iterations, then selects the best-fitting
+#   model for each gene based on BIC. Designed to be run from the command
+#   line via Rscript.
+# Usage:
+#   Rscript Scripts/analysis/01_preprocessing_runFittingGMM_selection.R \
+#     <input_rds> <ncores> <output_dir> <nboot>
+# Arguments:
+#   input_rds   - Filename of the RDS expression matrix in Data/ directory.
+#   ncores      - Number of CPU cores for parallel computation.
+#   output_dir  - Output directory for bootstrap results.
+#   nboot       - Number of bootstrap iterations.
+# Dependencies:
+#   Matrix, dplyr, plyr,
+#   Scripts/analysis/01_preprocessing_FMM_component_analysis_internal_boot.R
+# =============================================================================
 
-#LIBRARIES ===========================
+# --- Libraries ---------------------------------------------------------------
+
 library(Matrix)
 library(dplyr)
 
-#CONFIGS ==========================
-#source("Scripts/generics.R")
-source("/hpcnfs/data/cgb/GSECA/Scripts/config.R")
-names_to_column = function(mylist) mapply(function(x,y){ x$sampleID=y; return(x)}, mylist, names(mylist), SIMPLIFY = F)
+# --- Configuration -----------------------------------------------------------
 
-# LOADING DATASET ====================
+source("Scripts/config.R")
+source("Scripts/analysis/01_preprocessing_FMM_component_analysis_internal_boot.R")
 
-
-arguments=commandArgs(trailingOnly = TRUE)
-
-filename = arguments[1]
-
-data=readRDS(file = paste0("Data/",filename))
-
-data = data[, ! names(data) == 'ensembl_gene_id' ]
-
-data[data<1] = 0
- 
-m = Matrix( as.matrix(data), sparse = T)
-
-
-OUTDIR = arguments[3]
-
-
-#01_EM ====================================
-#__EVALUATION COMPOMENTES =================
-
-source('Scripts/01_preprocessing_FMM_component_analysis_internal_boot.R')
-
-NCORES = arguments[2]
-
-nboot = arguments[4]
-
-# bootstrapping 
-
-for(i in 1:nboot){
-
-
-  print(i)
-
-  mm.gwc =  cbind.data.frame(type='GWC', mixture_information_criteria_for_eval(m, nc = NCORES))
-
-  mm.gwc$boot=i
-
-
-  saveRDS(mm.gwc, file=paste0(OUTDIR,"/test_comp_boot_",i,"_", filename))
-
+#' Add list element names as a column
+#'
+#' Takes a named list of data frames and adds the list name as a
+#' \code{sampleID} column to each element.
+#'
+#' @param mylist  Named list of data frames.
+#' @return Named list of data frames, each with an added \code{sampleID} column.
+names_to_column <- function(mylist) {
+  mapply(function(x, y) {
+    x$sampleID <- y
+    return(x)
+  }, mylist, names(mylist), SIMPLIFY = FALSE)
 }
 
-#02_SELECTION ====================================
-#__ANALYSIS OF RESULTS and SELECTION =============
+# --- Bootstrap GMM Fitting ---------------------------------------------------
 
+#' Run bootstrapped GMM component evaluation
+#'
+#' Repeatedly fits 1- and 2-component GMMs on the expression matrix and
+#' saves per-bootstrap results to disk.
+#'
+#' @param data_matrix  Sparse or dense expression matrix (genes x samples).
+#' @param nboot  Integer, number of bootstrap iterations.
+#' @param ncores  Integer, number of CPU cores for parallel fitting.
+#' @param outdir  Character, output directory path.
+#' @param filename  Character, base filename for output RDS files.
+#' @return Invisible NULL. Results are saved to disk.
+run_bootstrap_gmm <- function(data_matrix, nboot, ncores, outdir, filename) {
+  for (i in seq_len(nboot)) {
+    message("[*] Bootstrap iteration: ", i)
+    mm_gwc <- cbind.data.frame(
+      type = "GWC",
+      mixture_information_criteria_for_eval(data_matrix, nc = ncores)
+    )
+    mm_gwc$boot <- i
+    saveRDS(mm_gwc, file = file.path(outdir, paste0("test_comp_boot_", i, "_", filename)))
+  }
+}
 
-f  <- list.files(path=OUTDIR,
-                 recursive=F,
-                 pattern="comp_boot",
-                 full.names=T)
+# --- Model Selection ---------------------------------------------------------
 
+#' Select best GMM model from bootstrap results
+#'
+#' Loads all bootstrap result files from the output directory, applies
+#' separation-based fit filtering, selects the best model per gene by BIC,
+#' and determines the most frequently selected model across bootstraps.
+#'
+#' @param outdir  Character, directory containing bootstrap result files.
+#' @param nboot  Integer, number of bootstrap iterations (for file naming).
+#' @param filename  Character, base filename matching the input data.
+#' @return A data frame with one row per gene containing the selected model
+#'   parameters and the most frequently selected model type.
+select_best_model <- function(outdir, nboot, filename) {
 
-DF = rbind.data.frame()
+  f <- list.files(path = outdir, recursive = FALSE,
+                  pattern = "comp_boot", full.names = TRUE)
 
-for (i in f){
-  data=readRDS(i) 
-  df_means   = ldply(data$mu, function(c){rbind(c)})
-  df_sds     = ldply(data$sd, function(c){rbind(c)})
-  df_lambdas = ldply(data$lambda, function(c){rbind(c)})
-  
-  df= cbind(data[, c('BIC','sampleID', 'n_comp', 'boot')], df_means, df_sds, df_lambdas)
-  
-  DF = rbind.data.frame(DF, df)
-  
-} 
+  DF <- data.frame()
 
-colnames(DF)[5:10] = c('m1', 'm2',# 'm3',
-                       's1', 's2',# 's3',
-                       'l1', 'l2')#, 'l3')
+  for (i in f) {
+    data <- readRDS(i)
+    df_means   <- ldply(data$mu, function(c) rbind(c))
+    df_sds     <- ldply(data$sd, function(c) rbind(c))
+    df_lambdas <- ldply(data$lambda, function(c) rbind(c))
 
+    df <- cbind(data[, c("BIC", "sampleID", "n_comp", "boot")],
+                df_means, df_sds, df_lambdas)
+    DF <- rbind.data.frame(DF, df)
+  }
 
-#parameters for fit filtering 
+  colnames(DF)[5:10] <- c("m1", "m2", "s1", "s2", "l1", "l2")
 
-DF$th1 = DF$m1+DF$s1
-#DF$th4 = DF$m3-DF$s3
+  # Apply fit filtering: components must be well-separated
+  DF$th1 <- DF$m1 + DF$s1
+  DF$pass_fit2 <- ifelse(DF$n_comp == 2 & DF$th1 < DF$m2 &
+                         DF$l1 > 0.1 & DF$l2 > 0.1, TRUE, FALSE)
 
-DF$pass_fit2 = ifelse(DF$n_comp == 2 & DF$th1<DF$m2 & DF$l1 > 0.1 & DF$l2 > 0.1, T, F )
-#DF$pass_fit3 = ifelse(DF$n_comp == 3 & DF$th1<DF$m2 & DF$m2<DF$th4 &  DF$l1 > 0.1 & DF$l2 > 0.1 & DF$l3 > 0.1, T, F)
+  DF$selection <- TRUE
+  DF[which(DF$pass_fit2 == FALSE & DF$n_comp == 2), "selection"] <- FALSE
 
-DF$selection = T
+  saveRDS(DF, file = file.path(outdir, paste0("DF_allParameters_boot", nboot, "_", filename)))
 
-DF[which(DF$pass_fit2==F & DF$n_comp==2), 'selection'] <- F
-#DF[which(DF$pass_fit3==F & DF$n_comp==3), 'selection'] <- F
+  # Select best model per gene based on BIC
+  res_BIC <- subset(DF, selection == TRUE) %>%
+    dplyr::group_by(boot, sampleID) %>%
+    dplyr::slice_min(BIC)
+  res_BIC <- as.data.frame(res_BIC)
 
+  # Determine most frequently selected model across bootstraps
+  res_BIC <- res_BIC %>%
+    dplyr::group_by(sampleID) %>%
+    dplyr::mutate(mfs_model = names(which.max(table(n_comp))))
 
-saveRDS(DF, file = paste0(OUTDIR,"/DF_allParameters_boot",nboot,"_",filename))
+  selection <- res_BIC %>%
+    dplyr::group_by(sampleID) %>%
+    dplyr::slice(1)
 
-#select best model based on BIC value 
+  saveRDS(selection, file = file.path(outdir, paste0("ParameterSuggestions_boot", nboot, "_", filename)))
 
+  return(as.data.frame(selection))
+}
 
-res_BIC = subset(DF, selection == T) %>% dplyr::group_by(boot, sampleID)  %>% dplyr::slice_min(BIC)
+# --- Main Execution (command-line) -------------------------------------------
 
-res_BIC = as.data.frame(res_BIC)
+if (!interactive()) {
+  arguments <- commandArgs(trailingOnly = TRUE)
 
-res_BIC = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::mutate(mfs_model=names(which.max(table(n_comp))))
+  filename <- arguments[1]
+  NCORES   <- as.integer(arguments[2])
+  OUTDIR   <- arguments[3]
+  nboot    <- as.integer(arguments[4])
 
-selection = res_BIC %>% dplyr::group_by(sampleID) %>% dplyr::slice(1)
+  # Load expression data
+  data <- readRDS(file = file.path("Data", filename))
+  data <- data[, !names(data) == "ensembl_gene_id"]
+  data[data < 1] <- 0
+  m <- Matrix(as.matrix(data), sparse = TRUE)
 
-saveRDS(selection, file = paste0(OUTDIR,"/ParameterSuggestions_boot",nboot,"_",filename))
+  # Run bootstrap GMM fitting
+  run_bootstrap_gmm(m, nboot = nboot, ncores = NCORES,
+                    outdir = OUTDIR, filename = filename)
 
-
-
-
-
-  
-  
-
-
-
-
-
-
-
-
-
-
-
-
+  # Select best models
+  select_best_model(outdir = OUTDIR, nboot = nboot, filename = filename)
+}

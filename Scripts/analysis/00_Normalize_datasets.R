@@ -1,102 +1,116 @@
-#calculate simple TPM for datasets
+# =============================================================================
+# Title:       Normalize scRNA-seq datasets to TPM
+# Description: Provides functions to convert raw count matrices to
+#              Transcripts Per Million (TPM) using protein-coding gene lengths
+#              derived from a GTF annotation. Used as a preprocessing step
+#              for the scGSECA pipeline.
+# Usage:       Source this file, then call fromCountsToTPMs() with a count
+#              matrix and gene length reference.
+# =============================================================================
 
-#source('/Volumes/Dexter/Pipelines/Utils/utils_RNA.R')
+# --- Count-to-TPM Conversion (core) ------------------------------------------
 
-countToTpm2 = function(counts, effLen){
+#' Convert raw counts to TPM (Transcripts Per Million)
+#'
+#' Computes TPM values column-wise using log-space arithmetic for numerical
+#' stability.
+#'
+#' @param counts  A numeric matrix of raw counts (genes x cells/samples).
+#' @param effLen  A numeric vector of effective gene lengths (one per row of
+#'   counts).
+#' @return A numeric matrix of TPM values with the same dimensions as counts.
+countToTpm2 <- function(counts, effLen) {
   tpms <- apply(counts, 2,
-                function(x,y) {
-                  rate <- log(x) - log(y)
-                  denom <- log(sum(exp(rate), na.rm = T))
-                  c <- exp(rate - denom + log(1e6))
-                  return(c)
-                }, y=effLen
+    function(x, y) {
+      rate <- log(x) - log(y)
+      denom <- log(sum(exp(rate), na.rm = TRUE))
+      c <- exp(rate - denom + log(1e6))
+      return(c)
+    },
+    y = effLen
   )
   return(tpms)
 }
 
+# --- Count-to-TPM with Gene Mapping ------------------------------------------
 
+#' Convert a raw count matrix to TPM using protein-coding gene lengths
+#'
+#' Reads a gene length reference file, intersects genes with the count matrix,
+#' computes TPM, and prepends the Ensembl gene ID column.
+#'
+#' @param COUNTS  A matrix or data.frame of raw counts with genes as rows.
+#'   Rownames must be either Ensembl IDs or gene symbols.
+#' @param gene_encoding  Character; "ENSEMBL" if rownames are Ensembl gene IDs,
+#'   "GENE_NAME" if rownames are gene symbols.
+#' @param gene_lengths_path  Path to an RDS file containing a data.frame with
+#'   columns gene_id_ensg, gene_name, and width.
+#' @return A data.frame with the first column (gene_id_ensg) containing Ensembl
+#'   IDs and remaining columns containing TPM values for protein-coding genes.
+fromCountsToTPMs <- function(COUNTS, gene_encoding, gene_lengths_path) {
 
-fromCountsToTPMs  <- function(COUNTS, gene_encoding){
-  
-  map = readRDS('/Volumes/Dexter/REFERENCES/reference_hg19_GRCh37_proteincoding_lengths.rds')
-  
-  if(gene_encoding == 'ENSEMBL'){
-    intersection = intersect(rownames(COUNTS), map$gene_id_ensg)
-    COUNTS = subset(COUNTS, rownames(COUNTS)%in%  intersection )
-    
-    
-    map = map[which(map$gene_id_ensg%in%intersection),]
-    map = map[match(rownames(COUNTS), map$gene_id_ensg),]
-    
-    
-    tpm <- countToTpm2(counts = COUNTS , effLen = map[,'width']) 
-    tpm = cbind.data.frame(map$gene_id_ensg, tpm) ######
-    
-  } else if(gene_encoding == 'GENE_NAME'){
-    intersection = intersect(rownames(COUNTS), map$gene_name)
-    COUNTS = subset(COUNTS, rownames(COUNTS)%in%  intersection )
-    
-    
-    map = map[which(map$gene_name%in%intersection),]
-    map = map[match(rownames(COUNTS), map$gene_name),]
-    
-    tpm <- countToTpm2(counts = COUNTS , effLen = map[,'width']) 
-    
-    tpm = cbind.data.frame(map$gene_id_ensg, tpm) #######
-  } 
-  else {
-    
-    print('No valid gene-encoding')
-    break()}
-  
-  return(tpm)}
+  map <- readRDS(gene_lengths_path)
 
+  if (gene_encoding == "ENSEMBL") {
+    intersection <- intersect(rownames(COUNTS), map$gene_id_ensg)
+    COUNTS <- subset(COUNTS, rownames(COUNTS) %in% intersection)
 
-darmanis = read.csv('/Volumes/Dexter/Datasets/Smart-seq/GBM_darmanis2017/GSE84465_GBM_All_data.csv', header = T, sep = '')
-tpm_gbm = fromCountsToTPMs(darmanis, gene_encoding = 'GENE_NAME')
-colnames(tpm_gbm)[1] = 'ensembl_gene_id'
-#summary(apply(tpm_gbm[,2:ncol(tpm_gbm)], 2, function(c) min(c[c>0]))) 
-saveRDS(tpm_gbm, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/gbm_TPM_proteincoding.rds')
+    map <- map[which(map$gene_id_ensg %in% intersection), ]
+    map <- map[match(rownames(COUNTS), map$gene_id_ensg), ]
 
+    tpm <- countToTpm2(counts = COUNTS, effLen = map[, "width"])
+    tpm <- cbind.data.frame(map$gene_id_ensg, tpm)
 
+  } else if (gene_encoding == "GENE_NAME") {
+    intersection <- intersect(rownames(COUNTS), map$gene_name)
+    COUNTS <- subset(COUNTS, rownames(COUNTS) %in% intersection)
 
+    map <- map[which(map$gene_name %in% intersection), ]
+    map <- map[match(rownames(COUNTS), map$gene_name), ]
 
-# tonsil_panglao = readRDS('~/Desktop/PHD/SC_projects/scGSECA/Results/tonsil/tonsil_counts.rds')
-# tonsil_reconstructed = readRDS('/Volumes/Dexter/Datasets/Smart-seq/Tonsil/GSE70580_RAW/GSE70580_expr_matrix.rds')
-# common_genes=intersect(tonsil_reconstructed$V1, rownames(tonsil_panglao))
-# tonsil = subset(tonsil_reconstructed, V1%in%common_genes)
-# 
-# rownames(tonsil) = tonsil$V1
-# tonsil$V1 <- NULL
-# saveRDS(tonsil, '/Volumes/Dexter/Datasets/Smart-seq/Tonsil/counts_tonsil_paper.rds')
-# tonsil = readRDS('/Volumes/Dexter/Datasets/Smart-seq/Tonsil/counts_tonsil_paper.rds')
+    tpm <- countToTpm2(counts = COUNTS, effLen = map[, "width"])
+    tpm <- cbind.data.frame(map$gene_id_ensg, tpm)
 
+  } else {
+    stop("No valid gene_encoding. Use 'ENSEMBL' or 'GENE_NAME'.")
+  }
 
-tonsil = readRDS('/Volumes/Dexter/Datasets/Smart-seq/Tonsil/GSE70580_RAW/GSE70580_expr_matrix.rds')
-rownames(tonsil) = tonsil$V1
-tonsil$V1 = NULL
-tpm_tonsil = fromCountsToTPMs(tonsil, gene_encoding = 'GENE_NAME')
-colnames(tpm_tonsil)[1] = 'ensembl_gene_id'
-#summary(apply(tpm_tonsil[,2:ncol(tpm_tonsil)], 2, function(c) min(c[c>0])))
-saveRDS(tpm_tonsil, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/tonsil_TPM_proteincoding.rds')
+  return(tpm)
+}
 
+# --- Batch Normalization Wrapper ----------------------------------------------
 
+#' Normalize a named list of datasets to TPM and save results
+#'
+#' Convenience function to process multiple datasets. Each entry in the list
+#' should be a list with elements: counts (matrix), encoding ("ENSEMBL" or
+#' "GENE_NAME"), and output_path (where to save the RDS).
+#'
+#' @param datasets  A named list of lists, each containing:
+#'   \describe{
+#'     \item{counts}{A count matrix (genes x cells).}
+#'     \item{encoding}{Character; "ENSEMBL" or "GENE_NAME".}
+#'     \item{output_path}{Character; file path for saving the TPM RDS.}
+#'   }
+#' @param gene_lengths_path  Path to the gene lengths RDS file.
+#' @return A named list of TPM data.frames (invisibly).
+normalize_datasets <- function(datasets, gene_lengths_path) {
+  results <- list()
 
+  for (name in names(datasets)) {
+    ds <- datasets[[name]]
+    message("[*] Normalizing: ", name)
 
-devel = read.table('/Volumes/Dexter/Datasets/Smart-seq/E-MTAB-3929/counts.txt')
-tpm_devel = fromCountsToTPMs(devel, gene_encoding = 'GENE_NAME')
-colnames(tpm_devel)[1] = 'ensembl_gene_id'
-#summary(apply(tpm_devel[,2:ncol(tpm_devel)], 2, function(c) min(c[c>0])))
-saveRDS(tpm_devel, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/development_TPM_proteincoding.rds')
+    tpm <- fromCountsToTPMs(ds$counts, ds$encoding, gene_lengths_path)
+    colnames(tpm)[1] <- "ensembl_gene_id"
 
+    if (!is.null(ds$output_path)) {
+      saveRDS(tpm, ds$output_path)
+      message("    Saved to: ", ds$output_path)
+    }
 
+    results[[name]] <- tpm
+  }
 
-
-prostate = readRDS('/Volumes/Dexter/Datasets/Smart-seq/E-GEOD-99795_prostate/prostate_raw_counts.rds')
-tpm_prostate = fromCountsToTPMs(prostate, gene_encoding = 'ENSEMBL')
-colnames(tpm_prostate)[1] = 'ensembl_gene_id'
-#summary(apply(tpm_devel[,2:ncol(tpm_devel)], 2, function(c) min(c[c>0])))
-saveRDS(tpm_prostate, '~/Desktop/PHD/SC_projects/scGSECA/Data/Normalized_dataset_scGSECA/prostate_TPM_proteincoding.rds')
-
-
-
+  invisible(results)
+}
