@@ -72,3 +72,7 @@ UCell and AUCell here are reimplementations of the published scores (Bioconducto
 - Where scGSECA loses power on Lawlor: small uniform changes (lfc 0.25: 0.02 vs 0.32-0.40) and changes in 25% of cells at lfc 0.25-0.5 (0.00/0.08 vs 0.04-0.06/0.26-0.38). At lfc 1 it matches or beats them (uniform 1.00; cells 0.56 vs 0.41-0.58; both 0.18 vs 0.09-0.12).
 - Calibration and direction pass everywhere: FPR 4.0-4.6% (null and depth); shift < 0 in 96.6-100% of found uniform sets.
 - The final line of the run log is a parse error from an edit to run_benchmark.R made while it ran (R reads a script lazily); it came after the last case was written, and all 660 cases are present.
+
+## Validation against the Bioconductor AUCell package (1.24.0)
+
+All 660 confirmatory cases were re-scored with `AUCell::AUCell_calcAUC` (aucMaxRank 5% of genes) and tested with the same within-donor label permutation (`Scripts/benchmark/validate_aucell.R`, `Results/confirm/aucell_validation.csv`). Per-set score correlation with the reimplementation: median 0.99995 (lowest 0.9976; the difference is random tie-breaking). Mean power per dataset is identical to four decimals (pancreas 0.5672, GBM 0.3161, islet 0.4033); the null false-positive rate differs by at most 0.25 percentage points. The UCell package could not be installed here (a CRAN dependency is blocked), so UCell remains a reimplementation.
