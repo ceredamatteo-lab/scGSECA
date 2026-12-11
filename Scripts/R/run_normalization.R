@@ -15,7 +15,7 @@ if(length(args) <4) {
 }
 
 # Src files/functions
-source('Scripts/R/scGSECA_general_config.R')
+source('Scripts/legacy/scGSECA_general_config.R')  # normalization helpers; the statistics in that file are retired
 
 path_counts   <- as.character(args[1])
 path_map      <- as.character(args[2])

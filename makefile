@@ -19,7 +19,7 @@ help:
 	@echo ""
 
 #include Rules/test.mk
-include Rules/datasets.mk
+-include Rules/datasets.mk
 include Rules/annotation.mk
 include Rules/scgseca.mk
 include Rules/results.mk

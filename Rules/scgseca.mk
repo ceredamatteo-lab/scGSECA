@@ -3,7 +3,7 @@
 # ------------- #
 SHELL:=/bin/bash
 
-.PHONY: all_discretization
+.PHONY: all_scgseca
 .SECONDARY:
 .INTERMEDIATE:
 
@@ -43,7 +43,7 @@ GENESET?=pl_markers.rds
 
 
 # Workflow
-all: all_discretization 
+all: all_scgseca 
 
 # ------------- #
 # Normalization # 
@@ -65,48 +65,24 @@ $(DATADIR)/%/TPM_proteincoding.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_
 	conda activate $(CONDA_ENV); \
 	Scripts/R/run_normalization.R $< $(word 2, $^) $@ $(GENE_ENCODING)
 
-# ---------- #
-# Processing #
-# ---------- #
-ALL_DISCRETIZATION=$(addprefix $(OUTDIR_BASE)/, $(addsuffix /$(DIR_SUFFIX)/discretization/discretized_mat_7EC.rds,$(DATASETS_ID)))
+# --------------------------------------------- #
+# Gene set enrichment class analysis (scGSECA)  #
+# --------------------------------------------- #
+# One CSV and one EC map per contrast, from Scripts/R/run_scgseca.R.
+# The old preprocessing / discretization / run_gseca rules are retired (Scripts/legacy).
+SC_FEATURE?=$(METADATA_FEATURE)
+SC_DONOR?=donor
+SC_MODE?=1vsrest
+ALL_SCGSECA=$(addprefix $(OUTDIR_BASE)/, $(addsuffix /$(DIR_SUFFIX)/scgseca/done, $(DATASETS_ID)))
 
-all_discretization: $(ALL_DISCRETIZATION)
+all_scgseca: $(ALL_SCGSECA)
 	@echo done
 
-# Run preprocessing ---
-$(SUGGESTION_DIR_BASE)/%/$(DIR_SUFFIX)/preprocessing/ParameterSuggestions_boot$(NBOOT).rds: $(DATADIR)/%/$(INPUT)
+$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/scgseca/done: $(DATADIR)/%/$(INPUT) $(DATADIR)/%/metadata.csv $(DATADIR)/%/$(GENESET)
 	mkdir -p `dirname $@`
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \
-	cd $(SGSECA_DIR);\
-	./Scripts/R/run_preprocessing.R $< $(SUGGESTION_DIR_BASE)/$*/$(DIR_SUFFIX) $(NCPU) $(NBOOT) $(FILTER_THR)
-
-# Run discretization ---
-$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/expression_obj_7EC.rds: $(DATADIR)/%/$(INPUT) \
-																	  $(SUGGESTION_DIR_BASE)/%/$(DIR_SUFFIX)/preprocessing/ParameterSuggestions_boot$(NBOOT).rds
-	mkdir -p `dirname $@`
-	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
-	conda activate $(CONDA_ENV); \
-	cd $(SGSECA_DIR);\
-	./Scripts/R/run_discretization.R $< $(word 2, $^) \
-	`dirname $@` $(NCPU) $(FILTER_THR)
-
-$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/discretized_mat_7EC.rds: $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/expression_obj_7EC.rds
-	@echo done
-
-# Run gene set enrichment class analysis ---
-ALL_GSECA=$(addprefix $(OUTDIR_BASE)/, $(addsuffix /$(DIR_SUFFIX)/contrast_res_done, $(DATASETS_ID)))
-
-all_gseca: $(ALL_GSECA)
-	@echo done
-
-$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/contrast_res_done: $(OUTDIR_BASE)/%/$(DIR_SUFFIX)/discretization/expression_obj_7EC.rds \
-												  $(DATADIR)/%/metadata.txt \
-												  $(DATADIR)/%/$(GENESET)
-	mkdir -p `dirname $@`
-	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
-	conda activate $(CONDA_ENV); \
-	cd $(SGSECA_DIR);\
-	./Scripts/R/run_gseca.R $< $(word 2, $^) $(METADATA_FEATURE) \
-	$(word 3, $^) `dirname $@` $(NCPU)
+	cd $(SGSECA_DIR); \
+	Rscript Scripts/R/run_scgseca.R --tpm $< --metadata $(word 2, $^) --feature $(SC_FEATURE) \
+	  --donor $(SC_DONOR) --sets $(word 3, $^) --mode $(SC_MODE) --out `dirname $@`
 	date > $@
