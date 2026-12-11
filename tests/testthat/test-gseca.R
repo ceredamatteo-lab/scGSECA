@@ -40,3 +40,15 @@ test_that("matched random sets have the right bin counts and no repeated gene", 
   expect_true(all(rowSums(idx <= 5) == 5)); expect_true(all(rowSums(idx > 5 & idx <= 105) == 3))
   expect_gt(length(unique(as.vector(idx[, 6:8]))), 90)
 })
+
+test_that("label permutations are drawn in chunks with the same result", {
+  t <- toy(5); k <- toy_classes(t$tpm)
+  a <- suppressWarnings(scgseca(k, t$cohort, t$sets, t$donor, n_perm = 60, chunk = 7))
+  b <- suppressWarnings(scgseca(k, t$cohort, t$sets, t$donor, n_perm = 60, chunk = 1000))
+  expect_equal(a, b)
+})
+
+test_that("unnamed gene sets are refused with a message", {
+  t <- toy(5); k <- toy_classes(t$tpm)
+  expect_error(scgseca(k, t$cohort, unname(t$sets), t$donor), "named list")
+})

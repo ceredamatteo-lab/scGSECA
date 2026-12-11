@@ -27,7 +27,8 @@ draw_matched <- function(by_bin, need, n_perm) {
 }
 
 scgseca <- function(classes, cohort, sets, donor = NULL,
-                    n_perm = max(1000, 20 * length(sets)), min_size = 10, seed = 1) {
+                    n_perm = max(1000, 20 * length(sets)), min_size = 10, seed = 1,
+                    chunk = 250) {
   classes <- as.matrix(classes)
   cells <- sort(colnames(classes))
   classes <- classes[, cells, drop = FALSE]
@@ -61,6 +62,8 @@ scgseca <- function(classes, cohort, sets, donor = NULL,
   donors <- sort(unique(block))
 
   # Gene sets present in the matrix.
+  if (is.null(names(sets)) || anyNA(names(sets)) || any(names(sets) == "") || anyDuplicated(names(sets)))
+    stop("scgseca: sets must be a named list with one unique name per gene set")
   sets <- lapply(sets, function(s) intersect(unique(s), rownames(classes)))
   if (all(lengths(sets) == 0))
     stop("scgseca: no gene set overlaps the matrix; gene identifiers in the sets must match the matrix row names")
@@ -81,16 +84,22 @@ scgseca <- function(classes, cohort, sets, donor = NULL,
   ns <- length(sets)
 
   res <- with_seed(seed, {
-    # Label permutation within donors.
-    L <- matrix(0, length(cells), n_perm)
-    for (d in donors) {
-      i <- which(block == d)
-      L[i, ] <- replicate(n_perm, sample(is_x[i]))
+    # Label permutation within donors, drawn one permutation at a time (the same
+    # draws whatever the chunk) and scored in chunks of `chunk` permutations so
+    # that memory stays bounded with many sets and permutations.
+    by_donor <- lapply(donors, function(d) which(block == d))
+    hits <- numeric(ns)
+    for (start in seq(1, n_perm, by = chunk)) {
+      nc <- min(chunk, n_perm - start + 1)
+      L <- matrix(0, length(cells), nc)
+      for (j in seq_len(nc)) for (i in by_donor) L[i, j] <- sample(is_x[i])
+      xp <- sapply(cc, function(m) as.vector(m %*% L))      # (sets * nc) x 6
+      if (!is.matrix(xp)) xp <- matrix(xp, ncol = 6)
+      yp <- tot[rep(seq_len(ns), nc), , drop = FALSE] - xp
+      perm <- matrix(association_score(xp, yp), ns)
+      hits <- hits + rowSums(perm <= obs)
     }
-    xp <- sapply(cc, function(m) as.vector(m %*% L))        # (sets * n_perm) x 6
-    yp <- tot[rep(seq_len(ns), n_perm), , drop = FALSE] - xp
-    perm <- matrix(association_score(xp, yp), ns)
-    p_label <- (1 + rowSums(perm <= obs)) / (n_perm + 1)
+    p_label <- (1 + hits) / (n_perm + 1)
 
     # Random gene sets matched for size and detection rate.
     gx <- sapply(seq_along(CLASS_NAMES), function(k) rowSums(classes[, is_x, drop = FALSE] == k))
