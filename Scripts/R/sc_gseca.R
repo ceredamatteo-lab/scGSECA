@@ -150,5 +150,6 @@ scgseca <- function(classes, cohort, sets, donor = NULL,
                     fdr = stats::p.adjust(p, "BH"), n_donors = length(donors), shift = shift,
                     delta, agree, row.names = NULL, check.names = FALSE)
   attr(out, "scope") <- scope
+  attr(out, "n_perm") <- n_perm
   out
 }

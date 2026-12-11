@@ -14,7 +14,7 @@ scGSECA discretizes each cell's expression profile into six fixed quantile class
 ## Input
 
 - Length-normalised values (TPM) from a full-length protocol (Smart-seq2, SMARTer, C1). Raw or UMI counts are refused.
-- A metadata table with one row per cell: a group column and, ideally, a donor column. Only donors with cells in both groups are compared.
+- A metadata table (.csv or .tsv) with one row per cell. Cell names go in a column called `cell`, in the row names (as R's `write.csv` / `write.table` write them), or in the first column. It needs a group column and, ideally, a donor column. Only donors with cells in both groups are compared; cells with an empty label or donor are left out, with a message.
 - Gene sets as a `.gmt` file or an `.rds` named list. Gene names must match the matrix row names.
 
 ## Command line
@@ -24,7 +24,7 @@ Rscript Scripts/R/run_scgseca.R --tpm TPM.rds --metadata meta.csv --feature cell
   --donor donor --sets hallmark.gmt --mode 1vsrest --out results/
 ```
 
-The output directory gets one `<contrast>.csv` and one `<contrast>_ecmap.pdf` per contrast. Contrasts are named `A_vs_rest` (mode `1vsrest`) or `A_vs_B` (mode `1vs1`, A before B in sorted order); in `A_vs_B`, A is X. Labels are matched exactly.
+The output directory gets one `<contrast>.csv` and one `<contrast>_ecmap.pdf` per contrast. A contrast that cannot be run (for example, no donor has cells in both groups) gets `<contrast>.error.txt`; the others still run, and the command exits with status 1. Unknown options are refused. Contrasts are named `A_vs_rest` (mode `1vsrest`) or `A_vs_B` (mode `1vs1`, A before B in sorted order); in `A_vs_B`, A is X. Labels are matched exactly.
 
 From R:
 
@@ -38,9 +38,11 @@ sc_ecmap(res, file = "ecmap.pdf")
 
 ## Limits
 
-- Less sensitive than rank scores (UCell, AUCell) to small changes (below about 1.4-fold) and to changes in a minority of cells.
+- The pre-stated benchmark rule (`docs/superpowers/specs/2026-12-11-scgseca-quantile-design.md`) was met for calibration (false positives 4.0–4.6%, also with unequal depth) and direction (96.6–100%), but **not for power**: on the islet data scGSECA was 0.104 below the best set-aware rank score, against a 0.10 margin (`Results/confirm/summary.md`).
+- Less sensitive than rank scores (UCell, AUCell) to changes up to about 1.4-fold and to changes in a minority of cells; comparable at two-fold changes.
+- The UCell and AUCell results in the benchmark come from reimplementations of their published scores, not the Bioconductor packages; rerun with the packages before citing the comparison.
 - Sets whose genes move in both directions are rarely detected.
-- The default permutation count is max(1000, 20 × number of sets). Collections of thousands of sets are slow.
+- The default permutation count is max(1000, 20 × number of sets that overlap the matrix), and run time grows roughly with the square of the number of sets: collections such as MSigDB C2 or GO BP (thousands of sets) are impractical. Use a focused collection (for example Hallmark).
 - Droplet / UMI data are not supported yet.
 
 ## Tests and benchmark

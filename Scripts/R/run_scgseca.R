@@ -22,6 +22,13 @@ opt <- function(name, default = NULL) {
 }
 usage <- paste("usage: run_scgseca.R --tpm F --metadata F --feature COL --sets F --out DIR",
                "[--donor COL] [--mode 1vsrest|1vs1] [--n-perm N] [--fdr 0.05]")
+known <- c("tpm", "metadata", "feature", "sets", "out", "donor", "mode", "n-perm", "fdr")
+flags <- sub("^--", "", grep("^--", args, value = TRUE))
+bad <- setdiff(flags, known)
+if (length(bad)) {
+  message("run_scgseca: unknown option ", paste0("--", bad, collapse = ", "), "\n", usage)
+  quit(save = "no", status = 1)
+}
 need <- c("tpm", "metadata", "feature", "sets", "out")
 miss <- need[vapply(need, function(n) is.null(opt(n)), logical(1))]
 if (length(miss)) {
@@ -39,48 +46,104 @@ for (f in c("sc_classes.R", "sc_score.R", "sc_gseca.R", "sc_ecmap.R", "contrasts
 read_table <- function(path) {
   sep <- if (grepl("\\.tsv(\\.gz)?$|\\.txt(\\.gz)?$", path)) "\t" else ","
   utils::read.table(path, sep = sep, header = TRUE, check.names = FALSE, stringsAsFactors = FALSE,
-                    quote = "\"", comment.char = "")
+                    quote = "\"", comment.char = "", na.strings = c("", "NA"))
+}
+# A matrix, or a data frame whose first column holds gene ids (run_normalization.R output).
+as_numeric_matrix <- function(x) {
+  if (is.data.frame(x)) {
+    if (!is.numeric(x[[1]])) { rn <- as.character(x[[1]]); x <- x[-1]; rownames(x) <- rn }
+    x <- as.matrix(x)
+  }
+  if (!is.numeric(x)) stop("run_scgseca: the TPM table is not numeric (besides one gene-id column)")
+  x
 }
 read_tpm <- function(path) {
-  if (grepl("\\.rds$", path)) return(as.matrix(readRDS(path)))
-  x <- read_table(path); m <- as.matrix(x[, -1, drop = FALSE]); rownames(m) <- x[[1]]; m
+  if (grepl("\\.rds$", path)) return(as_numeric_matrix(readRDS(path)))
+  x <- utils::read.table(path, sep = if (grepl("\\.tsv|\\.txt", path)) "\t" else ",", header = TRUE,
+                         check.names = FALSE, row.names = 1)
+  as_numeric_matrix(x)
 }
 read_sets <- function(path) {
   if (grepl("\\.rds$", path)) return(readRDS(path))
   lines <- strsplit(readLines(path), "\t")
+  lines <- lines[lengths(lines) > 0 & vapply(lines, function(l) nzchar(l[1]), logical(1))]
   stats::setNames(lapply(lines, function(l) setdiff(l[-(1:2)], "")), vapply(lines, `[`, "", 1))
 }
+# Cell names: a column called "cell", else row names (R-written tables), else the first column.
+cell_names <- function(meta) {
+  if ("cell" %in% names(meta)) return(as.character(meta$cell))
+  rn <- rownames(meta)
+  if (!identical(rn, as.character(seq_len(nrow(meta))))) return(rn)
+  if (names(meta)[1] == "") return(as.character(meta[[1]]))
+  as.character(meta[[1]])
+}
 
-tpm <- read_tpm(opt("tpm"))
+fail <- function(...) { message("run_scgseca: ", ...); quit(save = "no", status = 1) }
+tpm <- tryCatch(read_tpm(opt("tpm")), error = function(e) fail(conditionMessage(e)))
 meta <- read_table(opt("metadata"))
-cell_col <- if ("cell" %in% names(meta)) "cell" else names(meta)[1]
+if (names(meta)[1] == "" && !"cell" %in% names(meta)) {     # write.csv with row names
+  rownames(meta) <- as.character(meta[[1]]); meta <- meta[-1]
+}
+cells <- cell_names(meta)
 for (col in c(opt("feature"), opt("donor")))
-  if (!col %in% names(meta)) {
-    message("run_scgseca: metadata has no column '", col, "'; columns: ", paste(names(meta), collapse = ", "))
-    quit(save = "no", status = 1)
-  }
-labels <- stats::setNames(meta[[opt("feature")]], meta[[cell_col]])
-donor <- if (!is.null(opt("donor"))) stats::setNames(as.character(meta[[opt("donor")]]), meta[[cell_col]])
+  if (!col %in% names(meta)) fail("metadata has no column '", col, "'; columns: ", paste(names(meta), collapse = ", "))
+
+common <- intersect(colnames(tpm), cells)
+if (length(common) == 0)
+  fail("no cell names in common between the TPM matrix and the metadata; first TPM cells: ",
+       paste(utils::head(colnames(tpm), 3), collapse = ", "), "; first metadata cells: ",
+       paste(utils::head(cells, 3), collapse = ", "))
+n_tpm_only <- length(setdiff(colnames(tpm), cells)); n_meta_only <- length(setdiff(cells, colnames(tpm)))
+if (n_tpm_only || n_meta_only)
+  message(sprintf("run_scgseca: %d TPM cells are not in the metadata and %d metadata cells are not in the TPM matrix; both are left out",
+                  n_tpm_only, n_meta_only))
+labels <- stats::setNames(meta[[opt("feature")]], cells)[common]
+donor <- if (!is.null(opt("donor"))) stats::setNames(as.character(meta[[opt("donor")]]), cells)[common]
+missing <- is.na(labels) | (if (!is.null(donor)) is.na(donor) else FALSE)
+if (any(missing)) {
+  message(sprintf("run_scgseca: %d cells with a missing label%s were left out", sum(missing),
+                  if (!is.null(donor)) " or donor" else ""))
+  labels <- labels[!missing]; if (!is.null(donor)) donor <- donor[!missing]
+}
+if (is.null(donor))
+  message("run_scgseca: running without --donor: all cells are treated as one sample (labels shuffled across all cells)")
 sets <- read_sets(opt("sets"))
 fdr <- as.numeric(opt("fdr", "0.05"))
-n_perm <- if (!is.null(opt("n-perm"))) as.integer(opt("n-perm")) else max(1000, 20 * length(sets))
+n_perm_opt <- opt("n-perm")
 
-classes <- assign_classes(tpm)
-contrasts <- make_contrasts(labels[colnames(classes)], opt("mode", "1vsrest"))
+classes <- assign_classes(tpm[, names(labels), drop = FALSE])
+contrasts <- make_contrasts(labels, opt("mode", "1vsrest"))
 out <- opt("out"); dir.create(out, recursive = TRUE, showWarnings = FALSE)
 safe <- function(x) gsub("[^A-Za-z0-9._+-]", "_", x)
+failed <- character(0)
 
 for (nm in names(contrasts)) {
-  cohort <- contrasts[[nm]]
-  k <- classes[, names(cohort), drop = FALSE]
-  res <- scgseca(k, cohort, sets, if (!is.null(donor)) donor[names(cohort)], n_perm = n_perm)
-  utils::write.csv(res, file.path(out, paste0(safe(nm), ".csv")), row.names = FALSE)
-  pdf_file <- file.path(out, paste0(safe(nm), "_ecmap.pdf"))
-  h <- sc_ecmap(res, fdr = fdr, file = pdf_file)
-  if (is.null(h)) {                       # nothing passed: a one-page note, so every contrast has a PDF
-    grDevices::pdf(pdf_file, width = 7, height = 2)
-    graphics::plot.new(); graphics::text(0.5, 0.5, sprintf("%s: no gene set with FDR <= %g", nm, fdr))
-    grDevices::dev.off()
-  }
-  message(sprintf("run_scgseca: %s: %d of %d sets at FDR <= %g", nm, sum(res$fdr <= fdr), nrow(res), fdr))
+  ok <- tryCatch({
+    cohort <- contrasts[[nm]]
+    k <- classes[, names(cohort), drop = FALSE]
+    d <- if (!is.null(donor)) donor[names(cohort)]
+    res <- if (is.null(n_perm_opt)) scgseca(k, cohort, sets, d)      # default uses the sets that overlap the matrix
+           else scgseca(k, cohort, sets, d, n_perm = as.integer(n_perm_opt))
+    utils::write.csv(res, file.path(out, paste0(safe(nm), ".csv")), row.names = FALSE)
+    pdf_file <- file.path(out, paste0(safe(nm), "_ecmap.pdf"))
+    h <- sc_ecmap(res, fdr = fdr, file = pdf_file)
+    if (is.null(h)) {                     # nothing passed: a one-page note, so every contrast has a PDF
+      grDevices::pdf(pdf_file, width = 7, height = 2)
+      graphics::plot.new(); graphics::text(0.5, 0.5, sprintf("%s: no gene set with FDR <= %g", nm, fdr))
+      grDevices::dev.off()
+    }
+    message(sprintf("run_scgseca: %s: %d of %d sets at FDR <= %g (n_perm %d)",
+                    nm, sum(res$fdr <= fdr), nrow(res), fdr, attr(res, "n_perm")))
+    TRUE
+  }, error = function(e) {
+    writeLines(conditionMessage(e), file.path(out, paste0(safe(nm), ".error.txt")))
+    message(sprintf("run_scgseca: %s failed: %s", nm, conditionMessage(e)))
+    FALSE
+  })
+  if (!ok) failed <- c(failed, nm)
+}
+if (length(failed)) {
+  message(sprintf("run_scgseca: %d of %d contrasts failed: %s", length(failed), length(contrasts),
+                  paste(failed, collapse = ", ")))
+  quit(save = "no", status = 1)
 }

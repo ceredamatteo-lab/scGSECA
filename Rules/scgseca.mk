@@ -73,12 +73,13 @@ $(DATADIR)/%/TPM_proteincoding.rds: $(DATADIR)/%/raw_counts.csv.gz $(ANNOTATION_
 SC_FEATURE?=$(METADATA_FEATURE)
 SC_DONOR?=donor
 SC_MODE?=1vsrest
+SC_METADATA?=metadata.csv   # one row per cell: a cell column, $(SC_FEATURE) and $(SC_DONOR)
 ALL_SCGSECA=$(addprefix $(OUTDIR_BASE)/, $(addsuffix /$(DIR_SUFFIX)/scgseca/done, $(DATASETS_ID)))
 
 all_scgseca: $(ALL_SCGSECA)
 	@echo done
 
-$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/scgseca/done: $(DATADIR)/%/$(INPUT) $(DATADIR)/%/metadata.csv $(DATADIR)/%/$(GENESET)
+$(OUTDIR_BASE)/%/$(DIR_SUFFIX)/scgseca/done: $(DATADIR)/%/$(INPUT) $(DATADIR)/%/$(SC_METADATA) $(DATADIR)/%/$(GENESET)
 	mkdir -p `dirname $@`
 	source /hpcnfs/software/anaconda/anaconda3/etc/profile.d/conda.sh; \
 	conda activate $(CONDA_ENV); \
