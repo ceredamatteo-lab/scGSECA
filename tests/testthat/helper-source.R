@@ -25,7 +25,7 @@ toy <- function(seed, nd = 4, nc = 30, ng = 2000, depth = 1, shift = 1) {
 toy_classes <- function(tpm) {
   dir <- file.path(testthat::test_path(), "_classcache"); dir.create(dir, showWarnings = FALSE)
   f <- tempfile(); saveRDS(tpm, f, compress = FALSE)
-  path <- file.path(dir, paste0(unname(tools::md5sum(f)), ".rds")); unlink(f)
+  path <- file.path(dir, paste0("quantile-v1-", unname(tools::md5sum(f)), ".rds")); unlink(f)
   if (file.exists(path)) return(readRDS(path))
   k <- assign_classes(tpm, cores = 2); saveRDS(k, path); k
 }
