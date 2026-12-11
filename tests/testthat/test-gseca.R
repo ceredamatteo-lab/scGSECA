@@ -60,3 +60,10 @@ test_that("missing cohort labels or donors are refused by name", {
   d <- t$donor; d[colnames(k)[5]] <- NA
   expect_error(scgseca(k, t$cohort, t$sets, d), colnames(k)[5])
 })
+
+test_that("shift gives the direction of a set, counting not-expressed genes", {
+  up <- toy(1, shift = 3); r <- suppressWarnings(scgseca(toy_classes(up$tpm), up$cohort, up$sets, up$donor, n_perm = 50))
+  expect_gt(r$shift[r$set == "s1"], 0); expect_true(all(is.finite(r$shift)))
+  dn <- toy(1, shift = 1 / 3); r <- suppressWarnings(scgseca(toy_classes(dn$tpm), dn$cohort, dn$sets, dn$donor, n_perm = 50))
+  expect_lt(r$shift[r$set == "s1"], 0)
+})

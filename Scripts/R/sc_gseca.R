@@ -137,10 +137,15 @@ scgseca <- function(classes, cohort, sets, donor = NULL,
   })
   colnames(agree) <- paste0("agree_", CLASS_NAMES)
 
+  # Mean class (0 = not expressed counted) of the set's gene-cell pairs, X minus Y.
+  w <- seq_along(CLASS_NAMES)
+  shift <- as.vector(x_obs %*% w) / (lengths(sets) * sum(is_x)) -
+           as.vector(y_obs %*% w) / (lengths(sets) * sum(!is_x))
+
   p <- pmax(res$p_label, res$p_set)
   out <- data.frame(set = names(sets), n_genes = lengths(sets), logAS = obs,
                     p_label = res$p_label, p_set = res$p_set, p = p,
-                    fdr = stats::p.adjust(p, "BH"), n_donors = length(donors),
+                    fdr = stats::p.adjust(p, "BH"), n_donors = length(donors), shift = shift,
                     delta, agree, row.names = NULL, check.names = FALSE)
   attr(out, "scope") <- scope
   out
