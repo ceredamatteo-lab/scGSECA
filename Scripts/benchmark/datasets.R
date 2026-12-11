@@ -1,0 +1,88 @@
+# Benchmark: load the two real full-length (Smart-seq2) datasets from GEO files.
+#
+#   pancreas  GSE81547 (Enge et al. 2017): alpha cells, donors from sample titles
+#   gbm       GSE84465 (Darmanis et al. 2017): most frequent annotated cell type, donors = patient id
+#
+# data_dir must contain, as downloaded from GEO:
+#   gse81547/series_matrix.txt.gz and gse81547/raw/GSM*.csv.gz (from GSE81547_RAW.tar)
+#   gse84465/series_matrix.txt.gz and gse84465/GBM_All_data.csv.gz
+# Gene lengths: column `length` (exonic) of the repository's hg19 protein-coding table.
+# The parsed matrix is cached as <data_dir>/<name>.rds.
+
+LENGTH_TABLE <- "annotation/reference_hg19_GRCh37_proteincoding_lengths.rds"
+
+read_series_matrix <- function(path) {
+  lines <- readLines(gzfile(path))
+  lines <- lines[startsWith(lines, "!Sample_")]
+  fields <- lapply(strsplit(lines, "\t"), function(x) gsub('^"|"$', "", x))
+  out <- list()
+  for (f in fields) {
+    key <- f[1]; v <- f[-1]
+    if (key == "!Sample_characteristics_ch1" && all(grepl(": ", v))) key <- sub(": .*", "", v[1])
+    if (is.null(out[[key]])) out[[key]] <- sub("^[^:]*: ", "", v)
+    else if (key %in% c("!Sample_title", "!Sample_geo_accession")) out[[key]] <- v
+  }
+  as.data.frame(out, check.names = FALSE, stringsAsFactors = FALSE)
+}
+
+need_columns <- function(meta, cols, what) {
+  miss <- setdiff(cols, names(meta))
+  if (length(miss))
+    stop("load_dataset: ", what, " lacks ", paste(miss, collapse = ", "),
+         "; columns present: ", paste(names(meta), collapse = ", "))
+}
+
+parse_pancreas <- function(data_dir) {
+  meta <- read_series_matrix(file.path(data_dir, "gse81547", "series_matrix.txt.gz"))
+  need_columns(meta, c("!Sample_title", "!Sample_geo_accession", "inferred_cell_type"), "GSE81547 metadata")
+  keep <- meta$inferred_cell_type == "alpha"
+  files <- list.files(file.path(data_dir, "gse81547", "raw"), pattern = "\\.csv\\.gz$", full.names = TRUE)
+  gsm <- sub("_.*", "", basename(files))
+  files <- files[match(meta$`!Sample_geo_accession`[keep], gsm)]
+  if (anyNA(files)) stop("load_dataset: missing per-cell files for ", sum(is.na(files)), " alpha cells")
+  cols <- lapply(files, function(f) utils::read.delim(gzfile(f), header = FALSE, row.names = 1)[, 1])
+  genes <- rownames(utils::read.delim(gzfile(files[1]), header = FALSE, row.names = 1))
+  counts <- do.call(cbind, cols); dimnames(counts) <- list(genes, meta$`!Sample_geo_accession`[keep])
+  donor <- setNames(sub("_cell[0-9]+$", "", meta$`!Sample_title`[keep]), colnames(counts))
+  list(counts = counts, donor = donor)
+}
+
+parse_gbm <- function(data_dir) {
+  meta <- read_series_matrix(file.path(data_dir, "gse84465", "series_matrix.txt.gz"))
+  need_columns(meta, c("plate id", "well", "patient id", "cell type"), "GSE84465 metadata")
+  counts <- as.matrix(utils::read.table(gzfile(file.path(data_dir, "gse84465", "GBM_All_data.csv.gz")),
+                                        header = TRUE, check.names = FALSE))
+  cell <- paste(meta$`plate id`, meta$well, sep = ".")
+  type <- names(sort(table(meta$`cell type`), decreasing = TRUE))[1]
+  message("load_dataset: gbm uses the most frequent cell type, ", type)
+  keep <- meta$`cell type` == type & cell %in% colnames(counts)
+  counts <- counts[, cell[keep]]
+  list(counts = counts, donor = setNames(meta$`patient id`[keep], cell[keep]))
+}
+
+load_dataset <- function(name, data_dir = Sys.getenv("SCGSECA_BENCH_DATA", "~/data"), min_cells = 20) {
+  cache <- file.path(data_dir, paste0(name, ".rds"))
+  if (file.exists(cache)) {
+    d <- readRDS(cache)
+  } else {
+    d <- switch(name, pancreas = parse_pancreas(data_dir), gbm = parse_gbm(data_dir),
+                stop("load_dataset: unknown dataset ", name))
+    map <- readRDS(LENGTH_TABLE)
+    map <- map[!duplicated(map$gene_name) & !is.na(map$length), ]
+    genes <- intersect(rownames(d$counts), map$gene_name)
+    d$counts <- d$counts[genes, ]
+    storage.mode(d$counts) <- "integer"
+    d$lengths <- setNames(map$length[match(genes, map$gene_name)], genes)
+    saveRDS(d, cache)
+  }
+  n <- table(d$donor)
+  small <- names(n)[n < min_cells]
+  if (length(small)) {
+    message("load_dataset: donors with fewer than ", min_cells, " cells left out: ", paste(small, collapse = ", "))
+    keep <- !d$donor %in% small
+    d$counts <- d$counts[, keep]; d$donor <- d$donor[keep]
+  }
+  message("load_dataset: ", name, ", ", nrow(d$counts), " genes; cells per donor: ",
+          paste(sprintf("%s %d", names(table(d$donor)), table(d$donor)), collapse = ", "))
+  d
+}
