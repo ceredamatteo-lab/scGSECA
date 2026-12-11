@@ -41,7 +41,9 @@ quantile_classes <- function(tpm) {
 
 run_scgseca <- function(case, classes) {
   r <- scgseca(classes, case$cohort, case$sets, case$donor)
-  setNames(r$p, r$set)[names(case$sets)]
+  p <- setNames(r$p, r$set)[names(case$sets)]
+  attr(p, "result") <- r   # full table, used for the direction of change
+  p
 }
 
 # Per-gene contributions to a set score (genes x cells); a set score is the column
@@ -84,9 +86,7 @@ score_test <- function(case, contrib, with_sets, n_perm = N_PERM_COMPETITORS) {
   by_bin <- split(seq_along(bin), bin)
   p_set <- with_seed(2L, vapply(seq_along(sets), function(s) {
     need <- table(factor(bin[match(sets[[s]], genes)], levels = names(by_bin)))
-    rnd <- rowSums(do.call(cbind, lapply(names(need)[need > 0], function(b)
-      matrix(replicate(n_perm, sum(gstat[by_bin[[b]][sample.int(length(by_bin[[b]]), need[[b]])]])),
-             nrow = n_perm)))) / length(sets[[s]])
+    rnd <- rowSums(matrix(gstat[draw_matched(by_bin, need, n_perm)], n_perm)) / length(sets[[s]])
     (1 + sum(abs(rnd) >= abs(stat[s, 1]) - 1e-12)) / (n_perm + 1)
   }, numeric(1)))
   setNames(pmax(p_label, p_set), names(sets))

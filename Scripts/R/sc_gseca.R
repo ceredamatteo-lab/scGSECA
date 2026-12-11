@@ -8,6 +8,24 @@
 #            from marking every gene set as altered.
 # Requires sc_classes.R and sc_score.R.
 
+# n_perm x sum(need) matrix of gene indices: each row draws need[b] distinct genes
+# from bin b. Drawn with replacement in one call per bin, then rows with a
+# repeated gene are redrawn, so every row is a draw without replacement.
+draw_matched <- function(by_bin, need, n_perm) {
+  need <- need[need > 0]
+  do.call(cbind, lapply(names(need), function(b) {
+    pool <- by_bin[[b]]; k <- need[[b]]; n <- length(pool)
+    if (k == n) return(matrix(rep(pool, each = n_perm), n_perm))
+    m <- matrix(sample.int(n, n_perm * k, replace = TRUE), n_perm)
+    if (k > 1) {
+      key <- sort(as.vector(m) + (as.vector(row(m)) - 1) * n)   # values offset by row
+      bad <- unique((key[-1][key[-1] == key[-length(key)]] - 1) %/% n + 1)
+      for (i in bad) m[i, ] <- sample.int(n, k)
+    }
+    matrix(pool[m], n_perm)
+  }))
+}
+
 scgseca <- function(classes, cohort, sets, donor = NULL,
                     n_perm = max(1000, 20 * length(sets)), min_size = 10, seed = 1) {
   classes <- as.matrix(classes)
@@ -83,12 +101,10 @@ scgseca <- function(classes, cohort, sets, donor = NULL,
     by_bin <- split(seq_along(bin), bin)
     p_set <- vapply(seq_len(ns), function(s) {
       need <- table(factor(bin[sets[[s]]], levels = names(by_bin)))
-      idx <- do.call(cbind, lapply(names(need)[need > 0], function(b)
-        matrix(replicate(n_perm, by_bin[[b]][sample.int(length(by_bin[[b]]), need[[b]])]),
-               nrow = n_perm, byrow = TRUE)))
-      idx <- matrix(idx, n_perm)
-      xs <- sapply(1:6, function(k) rowSums(matrix(gx[idx, k], n_perm)))
-      ys <- sapply(1:6, function(k) rowSums(matrix(gy[idx, k], n_perm)))
+      idx <- draw_matched(by_bin, need, n_perm)
+      grp <- rep(seq_len(n_perm), ncol(idx))                  # as.vector(idx) runs down rows first
+      xs <- rowsum(gx[as.vector(idx), , drop = FALSE], grp)
+      ys <- rowsum(gy[as.vector(idx), , drop = FALSE], grp)
       (1 + sum(association_score(xs, ys) <= obs[s])) / (n_perm + 1)
     }, numeric(1))
     list(p_label = p_label, p_set = p_set)

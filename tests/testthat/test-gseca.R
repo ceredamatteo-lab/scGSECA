@@ -30,3 +30,13 @@ test_that("bad input is named", {
   expect_warning(scgseca(k, t$cohort, t$sets, t$donor, n_perm = 100), "n_perm")
   expect_equal(attr(scgseca(k, t$cohort, t$sets, n_perm = 1000), "scope"), "single sample")
 })
+
+test_that("matched random sets have the right bin counts and no repeated gene", {
+  by_bin <- list(`1` = 1:5, `2` = 6:105, `3` = 106:2000)
+  need <- c(`1` = 5, `2` = 3, `3` = 40)
+  idx <- draw_matched(by_bin, need, 500)
+  expect_equal(dim(idx), c(500, 48))
+  expect_true(all(apply(idx, 1, function(r) !anyDuplicated(r))))
+  expect_true(all(rowSums(idx <= 5) == 5)); expect_true(all(rowSums(idx > 5 & idx <= 105) == 3))
+  expect_gt(length(unique(as.vector(idx[, 6:8]))), 90)
+})
