@@ -27,3 +27,7 @@ test_that("the expected methods are all present", {
   expect_setequal(names(METHODS), c("scgseca", "scgseca_quantile", "ucell", "aucell",
                                     "ucell_set", "aucell_set", "fry_mixed"))
 })
+
+test_that("competitors use as many permutations as scGSECA", {
+  expect_equal(n_perm_for(100), 2000); expect_equal(n_perm_for(10), 1000)
+})

@@ -52,3 +52,11 @@ test_that("unnamed gene sets are refused with a message", {
   t <- toy(5); k <- toy_classes(t$tpm)
   expect_error(scgseca(k, t$cohort, unname(t$sets), t$donor), "named list")
 })
+
+test_that("missing cohort labels or donors are refused by name", {
+  t <- toy(6); k <- toy_classes(t$tpm)
+  g <- t$cohort; g[colnames(k)[3]] <- NA
+  expect_error(scgseca(k, g, t$sets, t$donor), colnames(k)[3])
+  d <- t$donor; d[colnames(k)[5]] <- NA
+  expect_error(scgseca(k, t$cohort, t$sets, d), colnames(k)[5])
+})

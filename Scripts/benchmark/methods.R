@@ -13,7 +13,8 @@
 # donors; the *_set variants also take the larger of that and a random-set
 # p-value, so their null matches scGSECA's.
 
-N_PERM_COMPETITORS <- 1000
+# Same permutation count as scgseca() uses by default, so every method has the same FDR floor.
+n_perm_for <- function(n_sets) max(1000, 20 * n_sets)
 
 to_tpm <- function(counts, lengths) {
   r <- counts / lengths[rownames(counts)]
@@ -71,7 +72,7 @@ perm_weights <- function(is_x, block, n_perm) {
   W   # column 1 = observed labels
 }
 
-score_test <- function(case, contrib, with_sets, n_perm = N_PERM_COMPETITORS) {
+score_test <- function(case, contrib, with_sets, n_perm = n_perm_for(length(case$sets))) {
   is_x <- case$cohort == "X"
   genes <- rownames(contrib)
   sets <- lapply(case$sets, intersect, genes)

@@ -71,3 +71,11 @@ UCell and AUCell here are reimplementations of the published scores (Bioconducto
 ## Note on the direction rule
 
 A diagnostic rerun of one case (pancreas, uniform, lfc 1, 100 genes, seed 1; all 10 altered sets found) shows that HE4 falls in every found set (delta_HE4 −0.08 to −0.12) and ME/HE1 rise, but delta_LE is near zero and negative in 2 of 10 sets. Lowered genes that were already in LE drop to "not expressed", which is not counted, so the LE share barely moves. The rule fails on its LE half; no set was called in the wrong direction at the top of the distribution. The rule was fixed before the run and is reported as written.
+
+## Deviations from the plan (to approve)
+
+- 5 seeds per dataset, not the plan's 50 (runtime). Pancreas power gap per seed: 0.25, 0.21, 0.11, 0.11, 0.29 — all past the 0.10 margin; FPR peaks at 4.4% against 7.5%.
+- In this run the competitors had 1000 permutations and scGSECA 2000, a lower FDR floor that favoured scGSECA. The code now gives every method the same count; the numbers above were not rerun.
+- GBM uses immune cells (the most frequent annotated type), not tumour cells.
+- The plan's power rule compares with the set-aware UCell/AUCell; under the spec's literal "better of UCell and AUCell", GBM would also fail power (gap 0.137 against plain AUCell).
+- With quantile classes instead of the mixture, scGSECA passes the power rule on both datasets (43.3% vs 46.6% pancreas, 20.7% vs 25.9% GBM).

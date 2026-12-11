@@ -36,6 +36,8 @@ scgseca <- function(classes, cohort, sets, donor = NULL,
   # Labels, matched by name.
   miss <- setdiff(cells, names(cohort))
   if (length(miss)) stop("scgseca: cells without a cohort label: ", paste(head(miss, 10), collapse = ", "))
+  na <- cells[is.na(cohort[cells])]
+  if (length(na)) stop("scgseca: cells with a missing (NA) cohort label: ", paste(head(na, 10), collapse = ", "))
   cohort <- droplevels(factor(cohort)[cells])
   if (nlevels(cohort) != 2) stop("scgseca: the cohort labels must have exactly two levels")
   is_x <- cohort == levels(cohort)[2]
@@ -48,6 +50,8 @@ scgseca <- function(classes, cohort, sets, donor = NULL,
     miss <- setdiff(cells, names(donor))
     if (length(miss)) stop("scgseca: cells without a donor: ", paste(head(miss, 10), collapse = ", "))
     block <- setNames(as.character(donor[cells]), cells)
+    na <- cells[is.na(block)]
+    if (length(na)) stop("scgseca: cells with a missing (NA) donor: ", paste(head(na, 10), collapse = ", "))
     both <- tapply(is_x, block, function(z) any(z) && any(!z))
     one_sided <- names(both)[!both]
     if (length(one_sided) == length(both))
