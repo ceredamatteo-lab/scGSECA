@@ -20,10 +20,12 @@ for (f in c("Scripts/R/sc_classes.R", "Scripts/R/sc_score.R", "Scripts/R/sc_gsec
             "Scripts/benchmark/datasets.R", "Scripts/benchmark/decide.R")) source(f)
 
 if ("--decide" %in% args) {
-  d <- decide(utils::read.csv(out))
+  ds <- opt("datasets"); sd <- opt("seeds")
+  d <- decide(utils::read.csv(out), datasets = if (!is.null(ds)) strsplit(ds, ",")[[1]],
+              seeds = if (!is.null(sd)) eval(parse(text = sd)))
   print(d$table, digits = 3, row.names = FALSE)
-  cat(sprintf("\ncalibrated %s | power_ok %s | direction_ok %s | GO %s\n",
-              d$calibrated, d$power_ok, d$direction_ok, d$go))
+  cat(sprintf("\ncomplete %s | calibrated %s | power_ok %s | direction_ok %s | GO %s\n",
+              d$complete, d$calibrated, d$power_ok, d$direction_ok, d$go))
   quit(save = "no", status = 0)
 }
 

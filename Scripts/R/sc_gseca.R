@@ -38,7 +38,9 @@ scgseca <- function(classes, cohort, sets, donor = NULL,
   if (length(miss)) stop("scgseca: cells without a cohort label: ", paste(head(miss, 10), collapse = ", "))
   na <- cells[is.na(cohort[cells])]
   if (length(na)) stop("scgseca: cells with a missing (NA) cohort label: ", paste(head(na, 10), collapse = ", "))
-  cohort <- droplevels(factor(cohort)[cells])
+  if (!is.factor(cohort))
+    stop("scgseca: give cohort as a factor; its second level is X, the first Y (shift and delta are X minus Y)")
+  cohort <- droplevels(cohort[cells])
   if (nlevels(cohort) != 2) stop("scgseca: the cohort labels must have exactly two levels")
   is_x <- cohort == levels(cohort)[2]
 

@@ -67,3 +67,8 @@ test_that("shift gives the direction of a set, counting not-expressed genes", {
   dn <- toy(1, shift = 1 / 3); r <- suppressWarnings(scgseca(toy_classes(dn$tpm), dn$cohort, dn$sets, dn$donor, n_perm = 50))
   expect_lt(r$shift[r$set == "s1"], 0)
 })
+
+test_that("cohort must be a factor so that X (level 2) and the sign of shift are explicit", {
+  t <- toy(1); k <- toy_classes(t$tpm)
+  expect_error(scgseca(k, setNames(as.character(t$cohort), names(t$cohort)), t$sets, t$donor), "factor")
+})

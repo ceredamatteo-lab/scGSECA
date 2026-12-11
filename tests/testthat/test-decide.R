@@ -44,3 +44,13 @@ test_that("direction is pooled over found sets, and no found set is never a pass
   expect_false(decide(g)$direction_ok)   # per-case mean .91 passes, pooled (1 + 15.58) / 20 = .83 fails
   g$direction[u] <- NA; g$n_found[u] <- 0; expect_false(decide(g)$direction_ok)
 })
+
+test_that("incomplete results never give go, and missing values are not a pass", {
+  g <- fake()
+  expect_true(decide(g, datasets = c("pancreas", "gbm"), seeds = 1:3)$go)
+  expect_error(decide(g, datasets = c("pancreas", "gbm", "lawlor"), seeds = 1:3), "lawlor")
+  d <- decide(g[!(g$dataset == "gbm" & g$seed == 3), ], datasets = c("pancreas", "gbm"), seeds = 1:3)
+  expect_false(d$go); expect_false(d$table$complete[d$table$dataset == "gbm"])
+  h <- g[!(g$method == "scgseca" & g$scenario == "null" & g$dataset == "gbm"), ]
+  expect_false(decide(h)$calibrated); expect_false(decide(h)$go)
+})
