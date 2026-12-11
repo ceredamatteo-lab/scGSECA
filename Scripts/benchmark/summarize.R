@@ -6,7 +6,9 @@ outp <- if (length(args) >= 2) args[2] else "Results/benchmark/summary.md"
 source("Scripts/benchmark/decide.R")
 
 r <- utils::read.csv(inp)
-d <- decide(r)
+datasets <- if (length(args) >= 3) strsplit(args[3], ",")[[1]] else NULL
+seeds <- if (length(args) >= 4) eval(parse(text = args[4])) else NULL
+d <- decide(r, datasets = datasets, seeds = seeds)
 fmt <- function(x, pct = TRUE) ifelse(is.na(x), "–", if (pct) sprintf("%.1f%%", 100 * x) else sprintf("%.2f", x))
 md_table <- function(df) {
   c(paste0("| ", paste(names(df), collapse = " | "), " |"),
@@ -22,9 +24,10 @@ lines <- c("# scGSECA go/no-go benchmark",
   "",
   "## Decision",
   "",
-  sprintf("- Calibrated (FPR ≤ 7.5%% in null and depth, both datasets): **%s**", yn(d$calibrated)),
-  sprintf("- Power (≥ best of ucell_set / aucell_set − 0.10, both datasets): **%s**", yn(d$power_ok)),
+  sprintf("- Calibrated (FPR ≤ 7.5%% in null and depth, every dataset): **%s**", yn(d$calibrated)),
+  sprintf("- Power (≥ best of ucell_set / aucell_set − 0.10, every dataset): **%s**", yn(d$power_ok)),
   sprintf("- Direction (pooled over found uniform sets, ≥ 0.9 have shift < 0): **%s**", yn(d$direction_ok)),
+  sprintf("- Complete (every dataset, seed and case present): **%s**", yn(d$complete)),
   sprintf("- **GO: %s**", yn(d$go)),
   "")
 tab <- d$table
