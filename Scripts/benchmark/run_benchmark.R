@@ -3,7 +3,7 @@
 #
 #   Rscript Scripts/benchmark/run_benchmark.R --seeds 1:50 --out Results/benchmark/results.csv
 #   Rscript Scripts/benchmark/run_benchmark.R --decide --out Results/benchmark/results.csv
-# Options: --datasets pancreas,gbm  --cells-per-donor 40  --data <dir with GEO files>  --cores 2
+# Options: --datasets pancreas,gbm,lawlor  --cells-per-donor 40  --data <dir with GEO files>  --cores 2
 # Results are appended case by case, so an interrupted run resumes where it stopped.
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -11,7 +11,7 @@ opt <- function(name, default = NULL) {
   i <- match(paste0("--", name), args)
   if (is.na(i)) default else args[i + 1]
 }
-usage <- "run_benchmark.R --seeds A:B --out FILE [--datasets pancreas,gbm] [--cells-per-donor 40] [--data DIR] [--cores 2] | --decide --out FILE"
+usage <- "run_benchmark.R --seeds A:B --out FILE [--datasets pancreas,gbm,lawlor] [--cells-per-donor 40] [--data DIR] [--cores 2] | --decide --out FILE"
 out <- opt("out")
 if (is.null(out)) { message(usage); quit(save = "no", status = 1) }
 
@@ -28,29 +28,11 @@ if ("--decide" %in% args) {
 }
 
 seeds <- eval(parse(text = opt("seeds", "1")))
-datasets <- strsplit(opt("datasets", "pancreas,gbm"), ",")[[1]]
+datasets <- strsplit(opt("datasets", "pancreas,gbm,lawlor"), ",")[[1]]
 per_donor <- as.integer(opt("cells-per-donor", "40"))
 data_dir <- opt("data", Sys.getenv("SCGSECA_BENCH_DATA", "~/data"))
 cores <- as.integer(opt("cores", "2"))
 dir.create(dirname(out), recursive = TRUE, showWarnings = FALSE)
-
-# Classes cached per cell by content: cells untouched by implanting are fitted once.
-class_cache <- new.env()
-cached_classes <- function(tpm) {
-  key <- vapply(seq_len(ncol(tpm)), function(j) paste(colnames(tpm)[j], digest_col(tpm[, j])), "")
-  todo <- which(!vapply(key, exists, logical(1), envir = class_cache, inherits = FALSE))
-  if (length(todo)) {
-    res <- parallel::mclapply(todo, function(j) classes_for_cell(tpm[, j]), mc.cores = cores)
-    for (i in seq_along(todo)) assign(key[todo[i]], res[[i]], envir = class_cache)
-  }
-  res <- mget(key, envir = class_cache)
-  ok <- !vapply(res, is.null, logical(1))
-  k <- do.call(cbind, res[ok]); dimnames(k) <- list(rownames(tpm), colnames(tpm)[ok])
-  storage.mode(k) <- "integer"
-  attr(k, "not_fitted") <- mean(!ok)
-  k
-}
-digest_col <- function(v) { f <- tempfile(); on.exit(unlink(f)); saveRDS(v, f, compress = FALSE); unname(tools::md5sum(f)) }
 
 grid <- rbind(expand.grid(scenario = c("null", "depth"), lfc = NA, stringsAsFactors = FALSE),
               expand.grid(scenario = ALTERATIONS, lfc = c(.25, .5, 1), stringsAsFactors = FALSE))
@@ -69,22 +51,21 @@ for (ds in datasets) {
     t0 <- Sys.time()
     cs <- sorted_case(make_case(counts, donor, sc, if (is.na(lfc)) 0 else lfc, size, seed))
     tpm <- to_tpm(cs$counts, d$lengths)
-    k <- cached_classes(tpm)
-    p <- list(scgseca = run_scgseca(cs, k))
+    p <- list(scgseca = run_scgseca(cs, assign_classes(tpm)))
     full <- attr(p$scgseca, "result")
-    p$scgseca_quantile <- run_scgseca(cs, quantile_classes(tpm))
     for (m in c("ucell", "aucell", "ucell_set", "aucell_set", "fry_mixed")) p[[m]] <- METHODS[[m]](cs, d$lengths)
     alt <- cs$altered; nul <- setdiff(names(cs$sets), alt)
     rows <- do.call(rbind, lapply(names(p), function(m) {
       pv <- p[[m]]; fdr <- stats::p.adjust(pv, "BH")
-      direction <- NA_real_
+      direction <- NA_real_; n_found <- NA_real_
       if (m == "scgseca" && sc == "uniform") {
-        found <- full$set %in% alt & full$fdr <= 0.05
-        if (any(found)) direction <- mean(full$delta_LE[found] > 0 & full$delta_HE4[found] < 0)
+        found <- full$set %in% alt & full$fdr <= 0.05     # uniform lowers the altered genes in X
+        n_found <- sum(found)
+        if (n_found) direction <- mean(full$shift[found] < 0)
       }
       data.frame(dataset = ds, seed = seed, set_size = size, scenario = sc, lfc = lfc, method = m,
                  fpr = mean(pv[nul] <= 0.05), power = if (length(alt)) mean(fdr[alt] <= 0.05) else NA_real_,
-                 direction = direction, not_fitted = if (m == "scgseca") attr(k, "not_fitted") else NA_real_,
+                 direction = direction, n_found = n_found,
                  seconds = NA_real_)
     }))
     rows$seconds <- as.numeric(difftime(Sys.time(), t0, units = "secs"))

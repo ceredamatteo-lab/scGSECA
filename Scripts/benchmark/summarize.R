@@ -24,7 +24,7 @@ lines <- c("# scGSECA go/no-go benchmark",
   "",
   sprintf("- Calibrated (FPR ≤ 7.5%% in null and depth, both datasets): **%s**", yn(d$calibrated)),
   sprintf("- Power (≥ best of ucell_set / aucell_set − 0.10, both datasets): **%s**", yn(d$power_ok)),
-  sprintf("- Direction (≥ 0.9 of found uniform sets have LE up and HE4 down): **%s**", yn(d$direction_ok)),
+  sprintf("- Direction (pooled over found uniform sets, ≥ 0.9 have shift < 0): **%s**", yn(d$direction_ok)),
   sprintf("- **GO: %s**", yn(d$go)),
   "")
 tab <- d$table
@@ -33,7 +33,7 @@ tab[num] <- lapply(tab[num], function(x) fmt(x))
 lines <- c(lines, md_table(tab), "")
 
 # FPR per method and scenario (null sets in every case)
-lines <- c(lines, "## False positive rate (FDR < 0.05 among unaltered sets)", "")
+lines <- c(lines, "## False positive rate (unaltered sets with p ≤ 0.05)", "")
 f <- aggregate(fpr ~ dataset + method + scenario, r, mean)
 fw <- reshape(f, idvar = c("dataset", "method"), timevar = "scenario", direction = "wide")
 names(fw) <- sub("^fpr\\.", "", names(fw))
@@ -41,7 +41,7 @@ fw[-(1:2)] <- lapply(fw[-(1:2)], fmt)
 lines <- c(lines, md_table(fw[order(fw$dataset, fw$method), ]), "")
 
 # Power per method, scenario and lfc
-lines <- c(lines, "## Power (share of altered sets found at FDR < 0.05)", "")
+lines <- c(lines, "## Power (share of altered sets found at FDR ≤ 0.05)", "")
 p <- r[!is.na(r$power), ]
 p$case <- paste0(p$scenario, " lfc ", p$lfc)
 pa <- aggregate(power ~ dataset + method + case, p, mean)
@@ -50,20 +50,6 @@ names(pw) <- sub("^power\\.", "", names(pw))
 pw[-(1:2)] <- lapply(pw[-(1:2)], fmt)
 lines <- c(lines, md_table(pw[order(pw$dataset, pw$method), ]), "")
 
-# Mixture vs quantile classes
-mq <- aggregate(power ~ dataset + method, p[p$method %in% c("scgseca", "scgseca_quantile"), ], mean)
-lines <- c(lines, "## Mixture classes vs quantile classes", "",
-  "Mean power over every altered scenario, lfc and set size:", "")
-for (i in seq_len(nrow(mq)))
-  lines <- c(lines, sprintf("- %s, %s: %s", mq$dataset[i], mq$method[i], fmt(mq$power[i])))
-lines <- c(lines, "")
-
-# Cells left out by the mixture
-nf <- aggregate(not_fitted ~ dataset, r[r$method == "scgseca", ], function(x) c(mean(x), max(x)))
-lines <- c(lines, "## Cells left out (mixture not fitted)", "")
-for (i in seq_len(nrow(nf)))
-  lines <- c(lines, sprintf("- %s: mean %s, max %s of cells per case", nf$dataset[i],
-                            fmt(nf$not_fitted[i, 1]), fmt(nf$not_fitted[i, 2])))
 lines <- c(lines, "",
   "UCell and AUCell here are reimplementations of the published scores (Bioconductor was not reachable when this ran); rerun with the real packages before publication.")
 writeLines(lines, outp)

@@ -24,7 +24,7 @@ test_that("results do not depend on cell order", {
 })
 
 test_that("the expected methods are all present", {
-  expect_setequal(names(METHODS), c("scgseca", "scgseca_quantile", "ucell", "aucell",
+  expect_setequal(names(METHODS), c("scgseca", "ucell", "aucell",
                                     "ucell_set", "aucell_set", "fry_mixed"))
 })
 

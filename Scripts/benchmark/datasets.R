@@ -2,10 +2,14 @@
 #
 #   pancreas  GSE81547 (Enge et al. 2017): alpha cells, donors from sample titles
 #   gbm       GSE84465 (Darmanis et al. 2017): most frequent annotated cell type, donors = patient id
+#   lawlor    GSE86469 (Lawlor et al. 2017, C1/SMARTer): beta cells, donors = islet UNOS id;
+#             RSEM expected counts rounded; Ensembl IDs mapped to gene names (duplicates summed)
 #
 # data_dir must contain, as downloaded from GEO:
 #   gse81547/series_matrix.txt.gz and gse81547/raw/GSM*.csv.gz (from GSE81547_RAW.tar)
 #   gse84465/series_matrix.txt.gz and gse84465/GBM_All_data.csv.gz
+#   gse86469/GSE86469_series_matrix.txt.gz and
+#   gse86469/GSE86469_GEO.islet.single.cell.processed.data.RSEM.raw.expected.counts.csv.gz
 # Gene lengths: column `length` (exonic) of the repository's hg19 protein-coding table.
 # The parsed matrix is cached as <data_dir>/<name>.rds.
 
@@ -60,12 +64,28 @@ parse_gbm <- function(data_dir) {
   list(counts = counts, donor = setNames(meta$`patient id`[keep], cell[keep]))
 }
 
+parse_lawlor <- function(data_dir) {
+  meta <- read_series_matrix(file.path(data_dir, "gse86469", "GSE86469_series_matrix.txt.gz"))
+  need_columns(meta, c("!Sample_title", "cell type", "islet unos id"), "GSE86469 metadata")
+  x <- utils::read.csv(gzfile(file.path(data_dir, "gse86469",
+         "GSE86469_GEO.islet.single.cell.processed.data.RSEM.raw.expected.counts.csv.gz")),
+         row.names = 1, check.names = FALSE)
+  keep <- meta$`cell type` == "Beta" & meta$`!Sample_title` %in% colnames(x)
+  cells <- meta$`!Sample_title`[keep]
+  map <- readRDS(LENGTH_TABLE)
+  sym <- map$gene_name[match(rownames(x), map$gene_id_ensg)]
+  ok <- !is.na(sym)
+  counts <- rowsum(round(as.matrix(x[ok, cells, drop = FALSE])), sym[ok])
+  list(counts = counts, donor = setNames(meta$`islet unos id`[keep], cells))
+}
+
 load_dataset <- function(name, data_dir = Sys.getenv("SCGSECA_BENCH_DATA", "~/data"), min_cells = 20) {
   cache <- file.path(data_dir, paste0(name, ".rds"))
   if (file.exists(cache)) {
     d <- readRDS(cache)
   } else {
     d <- switch(name, pancreas = parse_pancreas(data_dir), gbm = parse_gbm(data_dir),
+                lawlor = parse_lawlor(data_dir),
                 stop("load_dataset: unknown dataset ", name))
     map <- readRDS(LENGTH_TABLE)
     map <- map[!duplicated(map$gene_name) & !is.na(map$length), ]

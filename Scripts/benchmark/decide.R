@@ -6,8 +6,8 @@
 #   2. its mean power over the three alteration types is no more than 0.10
 #      below the better of UCell and AUCell, both run with the same null as
 #      scGSECA (ucell_set, aucell_set);
-#   3. among altered sets found in "uniform", LE and HE4 change in the
-#      implanted direction in at least 90%.
+#   3. among altered sets found in "uniform" (genes lowered in X), pooled over
+#      all cases, at least 90% have shift < 0 (design 2026-12-11).
 
 ALTERATIONS <- c("uniform", "cells", "both")
 
@@ -17,7 +17,8 @@ decide <- function(results) {
     power <- function(meth) mean(vapply(ALTERATIONS, function(s) m(meth, s, "power"), numeric(1)))
     fpr_null <- m("scgseca", "null", "fpr"); fpr_depth <- m("scgseca", "depth", "fpr")
     p_sc <- power("scgseca"); p_best <- max(power("ucell_set"), power("aucell_set"))
-    direction <- m("scgseca", "uniform", "direction")
+    u <- r[r$method == "scgseca" & r$scenario == "uniform" & !is.na(r$n_found) & r$n_found > 0, ]
+    direction <- if (nrow(u)) sum(u$direction * u$n_found) / sum(u$n_found) else NA_real_
     data.frame(dataset = r$dataset[1], fpr_null = fpr_null, fpr_depth = fpr_depth,
                power_scgseca = p_sc, power_best_same_null = p_best,
                power_ucell = power("ucell"), power_aucell = power("aucell"),

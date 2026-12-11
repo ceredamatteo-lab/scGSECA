@@ -29,17 +29,6 @@ sorted_case <- function(case) {
   case
 }
 
-quantile_classes <- function(tpm) {
-  out <- apply(tpm, 2, function(v) {
-    k <- integer(length(v)); e <- v > 0
-    pos <- (rank(v[e], ties.method = "average") - 0.5) / sum(e)
-    k[e] <- findInterval(pos, c(0, .16, .32, .48, .64, .80, 1), rightmost.closed = TRUE)
-    k
-  })
-  dimnames(out) <- dimnames(tpm); storage.mode(out) <- "integer"
-  out
-}
-
 run_scgseca <- function(case, classes) {
   r <- scgseca(classes, case$cohort, case$sets, case$donor)
   p <- setNames(r$p, r$set)[names(case$sets)]
@@ -108,11 +97,7 @@ fry_mixed <- function(case) {
 METHODS <- list(
   scgseca = function(case, lengths) {
     case <- sorted_case(case); tpm <- to_tpm(case$counts, lengths)
-    run_scgseca(case, assign_classes(tpm, cores = 2))
-  },
-  scgseca_quantile = function(case, lengths) {
-    case <- sorted_case(case); tpm <- to_tpm(case$counts, lengths)
-    run_scgseca(case, quantile_classes(tpm))
+    run_scgseca(case, assign_classes(tpm))
   },
   ucell = function(case, lengths) {
     case <- sorted_case(case); score_test(case, ucell_contrib(to_tpm(case$counts, lengths)), FALSE)
