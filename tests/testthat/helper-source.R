@@ -5,7 +5,8 @@ local({
   files <- c("Scripts/R/sc_classes.R", "Scripts/R/sc_score.R", "Scripts/R/sc_gseca.R", "Scripts/R/sc_ecmap.R", "Scripts/R/contrasts.R",
              "Scripts/benchmark/implant.R", "Scripts/benchmark/methods.R",
              "Scripts/benchmark/datasets.R", "Scripts/benchmark/decide.R",
-             "Scripts/applications/app_helpers.R")
+             "Scripts/applications/app_helpers.R",
+             "Scripts/simulation/fit.R", "Scripts/simulation/simulate.R", "Scripts/simulation/metrics.R")
   for (f in file.path(root, files)) if (file.exists(f)) sys.source(f, envir = globalenv())
 })
 
