@@ -1,0 +1,121 @@
+# scGSECA on simulated data (GSECA-style) — design
+
+Date: 2026-12-13. Decided by Matteo Cereda: approach A (parametric simulation, as in GSECA, Lauria et al.
+NAR 2020), "remember the sparsity confounder of Smart-seq". Supplementary to the confirmatory benchmark;
+it does not reopen the go/no-go verdict (no-go by 0.004 on Lawlor power, spec 2026-12-11).
+
+## Intent
+
+Reviewers will set scGSECA against the GSECA paper, which benchmarked on negative-binomial simulations
+over a grid of altered-set fraction (β), altered-gene fraction within a set (γ), set size (P), a fold-change
+study and a dispersion (heterogeneity) study, reporting type I error, power and F1. This adds the same kind
+of evidence for scGSECA, on simulated single cells with Smart-seq-like sparsity and donor structure, next
+to the existing semi-synthetic benchmark (real cells, binomial thinning), which stays the main evidence.
+
+## Goals
+
+- A simulator of Smart-seq read counts whose parameters are fitted to each of the three benchmark datasets
+  (pancreas GSE81547, gbm GSE84465, lawlor GSE86469): per-gene mean and dispersion, cell library sizes,
+  mean-dependent dropout, and donor-to-donor variation.
+- A realism check: simulated vs real, per dataset (zero fraction vs mean, genes detected per cell, library
+  size, tie fraction of expressed values). Shown as a supplementary panel.
+- Four studies on the GSECA grid, run through the existing methods (scgseca, ucell_set, aucell_set,
+  fry_mixed; equal permutations via n_perm_for):
+  1. **Null** — no change; type I error.
+  2. **Sparsity null** — no change in expression; cohort X detects fewer genes (stronger dropout and/or
+     lower library size). This is the Smart-seq confounder: rank positions of every expressed gene move.
+  3. **Fold-change study** — altered genes change mean by fc, half of the altered sets up, half down.
+  4. **Dispersion study** — altered genes keep their mean (fc 1, 1.1, 1.25) but vary more across cohort-X
+     cells (heterogeneity), as GSECA's D.
+  Each of 3 and 4 is also run with the sparsity shift of study 2 added ("confounded" arm).
+- A supplementary figure: type I error (null, sparsity null), power and F1 per study and grid cell.
+
+## Non-goals
+
+- New competitors (GSVA, ssGSEA, PLAGE, z-score, Globaltest, ROAST): GSECA's bulk competitors are
+  sample-level; UCell/AUCell/fry are their single-cell counterparts already validated against the packages.
+- 10x/UMI simulation (scGSECA refuses UMI input).
+- Between-donor contrasts (unsupported by scGSECA).
+- Changing the method, its bands, or the go/no-go verdict.
+
+## Anti-goals
+
+- A simulator tuned until scGSECA wins. Simulator parameters are fitted to data by a rule fixed here, before
+  any method is run on simulated data, and are not changed after results are seen.
+- Ignoring sparsity: a simulation with plain negative-binomial zeros would understate Smart-seq dropout and
+  hide the confounder the method is most exposed to.
+
+## Approaches considered
+
+- **A. Parametric NB + dropout + donor effects, fitted to the three datasets (chosen).** Matches GSECA's
+  design; full control over each factor; cheap. Cost: no gene-gene correlation within cells.
+- B. SPARSim (old `Scripts/R/simData_scGSECA_config.R`). More realistic zeros, but no donor structure,
+  installed from GitLab only, and the old script was never finished. Rejected by Matteo after discussion.
+- C. GSECA grid on the real-cell thinning benchmark. Most realistic, but not "simulated data", and altering
+  25% of 1,000 sets distorts every cell.
+
+## The simulator (fixed rule)
+
+For dataset d, from its read counts (genes with ≥ 3 cells with counts > 0):
+- Library size: the empirical distribution of total counts per cell (sampled with replacement).
+- Gene mean μ_g: mean of counts per million over cells; NB dispersion φ_g: method-of-moments on
+  library-size-normalised counts among cells, trended on log μ (loess), floor 0.01.
+- Dropout: logistic in log μ_g, P(drop) = 1 / (1 + exp(k (log μ_g − x0))), with k and x0 fitted by least
+  squares to the excess of the observed zero fraction over the NB zero fraction, per gene.
+- Donors: each donor's per-gene log-mean offset ~ N(0, σ_d²), σ_d estimated from the between-donor
+  variance of log pseudobulk means (minus the expected sampling variance), floor 0.05.
+- A cell's counts: y = NB(mean = L_c μ_g e^{offset_{donor,g}} · m_{c,g}, size = 1/φ_g), then each
+  positive value set to 0 with probability P(drop). m_{c,g} is the alteration multiplier (below).
+- TPM: counts divided by the gene's length from the repository's table, scaled to 1e6 (as `to_tpm`).
+  Simulated genes keep the real genes' names and lengths.
+
+Realism check: on simulated nulls with the real number of donors and cells, the median per-cell detected
+genes and zero-vs-mean curve must lie within the real data's interquartile range. If not, the dropout fit is
+reported as it is; no refitting toward any method's result.
+
+## Design of a simulated case
+
+- Main grid: 6 donors, 30 cells per cohort per donor, cohorts Y and X inside every donor.
+  Size sweep (nulls and the fold-change study at fc 2 only): donors ∈ {4, 8} × cells per cohort per donor ∈ {15, 50}.
+- 1,000 gene sets of size P ∈ {25, 100} drawn from genes detected in ≥ 10% of the real cells and present in
+  the length table; a fraction β ∈ {0.05, 0.25} altered;
+  within an altered set a fraction γ ∈ {0.25, 0.5} of genes altered; altered genes are not shared between
+  altered sets (as in GSECA's generator).
+- Fold-change study: m = fc ∈ {1.5, 2, 3} (up sets) or 1/fc (down sets) in every cohort-X cell.
+- Dispersion study (GSECA's D): in cohort-X cells the altered genes' NB dispersion is multiplied by
+  D_s ∈ {1.5, 3, 10} (size = 1/(D_s φ_g)), mean multiplied by fc_d ∈ {1, 1.25}. Mean-preserving at fc_d = 1.
+- Sparsity shift (study 2 and confounded arms): cohort X has x0 shifted so that its median detected genes
+  per cell is 20% lower than cohort Y's; the shift is found once per fit by bisection on simulated nulls.
+- Replicates: 10 seeds per null grid cell, 5 otherwise; seeds fixed in the plan.
+- Size of the run, per fit: nulls (null and sparsity null) 2 × P 2 × 5 sizes (main + 4 sweep) × 10 = 200;
+  fold-change 3 fc × 8 (P × β × γ) × 5 = 120, plus its confounded arm 120; size sweep at fc 2: 8 × 4 × 5 = 160;
+  dispersion 3 D_s × 2 fc_d × 8 × 5 = 240, plus its confounded arm 240. 1,080 cases per fit, 3,240 in all.
+
+## Metrics
+
+At FDR ≤ 0.05: type I error (fraction of all 1,000 sets called, nulls), power (called among altered),
+precision, F1, and direction (sign of `shift` among called altered sets, fold-change study).
+
+## Pre-stated reading (fixed before any simulated run)
+
+The simulation is descriptive and supplementary. What the paper may claim from it:
+1. Calibration holds if scGSECA's type I error is ≤ 7.5% in every null and sparsity-null grid cell, all
+   three fits. Any cell above it is reported as a limitation.
+2. "scGSECA is more sensitive to heterogeneity" may be claimed only if, in the dispersion study, its power
+   exceeds max(ucell_set, aucell_set) by ≥ 0.10 averaged over the grid, in all three fits.
+3. Fold-change power and F1 are reported as they come, without a claim of superiority unless 2's margin
+   rule is met there as well.
+
+## Constraints
+
+- Branch sc-gseca-v2; push only to that branch. Compute on cgb-tower.
+- No suppressWarnings around statistical calls; no installs at load time; match genes, cells, donors by
+  name; equal permutation counts across methods.
+- Compute budget: ≤ 24 h on cgb-tower (8 cores) for the whole grid. A pilot times one case per study first;
+  if the grid would exceed the budget, first cut replicates of non-null studies to 3, then drop the size
+  sweep's fold-change arm, and say so in the results. Null replicates are never cut.
+
+## Left to the builder
+
+Code layout under `Scripts/simulation/`; how the loess and logistic fits are coded; caching of fitted
+parameters per dataset; the figure's layout (it follows the existing benchmark figures' style).
