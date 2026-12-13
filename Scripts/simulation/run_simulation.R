@@ -2,7 +2,7 @@
 # Run the simulation grid for one fitted dataset (spec 2026-12-13).
 #
 #   Rscript Scripts/simulation/run_simulation.R --params DIR --dataset NAME --out FILE [--cores 8] [--rows A:B] [--n-sets 1000]
-# DIR holds NAME.rds from fit_sim_params(); the sparsity shift is calibrated once and cached as NAME_x0shift.rds.
+# DIR holds NAME.rds from fit_sim_params(); the sparsity shift is calibrated once and cached as NAME_dropshift.rds.
 # One row per case and method is appended to FILE after every batch of --cores cases; cases already in FILE
 # are skipped, so an interrupted run resumes.
 
@@ -20,9 +20,9 @@ for (f in c("Scripts/R/sc_classes.R", "Scripts/R/sc_score.R", "Scripts/R/sc_gsec
 dir <- opt("params"); ds <- opt("dataset"); out <- opt("out")
 cores <- as.integer(opt("cores", "8")); n_sets <- as.integer(opt("n-sets", "1000"))
 params <- readRDS(file.path(dir, paste0(ds, ".rds")))
-shift_file <- file.path(dir, paste0(ds, "_x0shift.rds"))
-if (!file.exists(shift_file)) saveRDS(calibrate_x0_shift(params, 0.2, seed = 1), shift_file)
-x0_shift <- readRDS(shift_file)
+shift_file <- file.path(dir, paste0(ds, "_dropshift.rds"))
+if (!file.exists(shift_file)) saveRDS(calibrate_drop_shift(params, 0.2, seed = 1), shift_file)
+drop_shift <- readRDS(shift_file)
 
 grid <- sim_grid()
 rows <- if (is.null(opt("rows"))) seq_len(nrow(grid)) else eval(parse(text = opt("rows")))
@@ -30,11 +30,11 @@ keys <- c("study", "P", "beta", "gamma", "fc", "Ds", "fcd", "n_donor", "n_cell",
 key <- function(df) do.call(paste, c(list(ds), df[, keys]))
 done <- if (file.exists(out)) unique(key(utils::read.csv(out)[utils::read.csv(out)$dataset == ds, ])) else character(0)
 todo <- rows[!key(grid[rows, ]) %in% done]
-message(sprintf("%s: %d of %d selected cases to run (x0 shift %.3f)", ds, length(todo), length(rows), x0_shift))
+message(sprintf("%s: %d of %d selected cases to run (dropout logit shift %.3f)", ds, length(todo), length(rows), drop_shift))
 
 run_row <- function(i) {
   g <- grid[i, ]; t0 <- Sys.time()
-  cs <- sorted_case(make_sim_case(params, g$study, g$P, g$beta, g$gamma, g$fc, g$Ds, g$fcd, x0_shift,
+  cs <- sorted_case(make_sim_case(params, g$study, g$P, g$beta, g$gamma, g$fc, g$Ds, g$fcd, drop_shift,
                                   g$n_donor, g$n_cell, g$seed, n_sets))
   tpm <- to_tpm(cs$counts, params$lengths)
   p <- list(scgseca = run_scgseca(cs, assign_classes(tpm)))

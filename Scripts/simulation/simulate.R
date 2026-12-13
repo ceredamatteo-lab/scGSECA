@@ -6,8 +6,8 @@ STUDIES <- c("null", "sparsity_null", "fc", "dispersion", "fc_confounded", "disp
 
 # Counts for n_donor donors, each with n_cell Y cells and n_cell X cells (cells named d<i>_<Y|X><j>).
 # mult, disp: per-gene multipliers of the mean and of the NB dispersion in X cells (named, default 1).
-# x0_shift: added to the dropout midpoint x0 in X cells only; every cell also has a capture offset ~ N(0, tau^2).
-simulate_counts <- function(params, n_donor, n_cell, mult = NULL, disp = NULL, x0_shift = 0, seed) {
+# drop_shift: added to the dropout logit in X cells only; every cell also has a capture offset ~ N(0, tau^2).
+simulate_counts <- function(params, n_donor, n_cell, mult = NULL, disp = NULL, drop_shift = 0, seed) {
   g <- names(params$mu)
   with_seed(seed, {
     cells <- unlist(lapply(seq_len(n_donor), function(i) c(sprintf("d%d_Y%03d", i, seq_len(n_cell)), sprintf("d%d_X%03d", i, seq_len(n_cell)))))
@@ -21,24 +21,22 @@ simulate_counts <- function(params, n_donor, n_cell, mult = NULL, disp = NULL, x
     if (!is.null(mult)) m[names(mult), is_x] <- m[names(mult), is_x] * mult
     if (!is.null(disp)) size[names(disp), is_x] <- size[names(disp), is_x] / disp
     y <- matrix(stats::rnbinom(length(m), size = size, mu = m), length(g), dimnames = list(g, cells))
-    eff <- stats::rnorm(length(cells), 0, if (is.null(params$tau)) 0 else params$tau) + ifelse(is_x, x0_shift, 0)
-    pd <- 1 / (1 + exp(params$drop[["k"]] * (outer(log(params$mu), rep(1, length(cells))) -
-                                              params$drop[["x0"]] - rep(eff, each = length(g)))))
+    eff <- stats::rnorm(length(cells), 0, if (is.null(params$tau)) 0 else params$tau) + ifelse(is_x, drop_shift, 0)
+    pd <- stats::plogis(outer(params$drop_logit[g], rep(1, length(cells))) + rep(eff, each = length(g)))
     y[y > 0 & matrix(stats::runif(length(y)), nrow(y)) < pd] <- 0L
     storage.mode(y) <- "integer"
     list(counts = y, donor = donor, cohort = setNames(factor(ifelse(is_x, "X", "Y"), levels = c("Y", "X")), cells))
   })
 }
 
-# Shift of x0 in X cells that lowers their median detected genes by `target` (bisection, fixed seed).
-calibrate_x0_shift <- function(params, target = 0.2, seed = 1, n_donor = 4, n_cell = 50) {
+# Shift of the dropout logit in X cells that lowers their median detected genes by `target` (bisection, fixed seed).
+calibrate_drop_shift <- function(params, target = 0.2, seed = 1, n_donor = 4, n_cell = 50) {
   loss <- function(sh) {
-    s <- simulate_counts(params, n_donor, n_cell, x0_shift = sh, seed = seed)
+    s <- simulate_counts(params, n_donor, n_cell, drop_shift = sh, seed = seed)
     det <- colSums(s$counts > 0); x <- s$cohort == "X"
     1 - stats::median(det[x]) / stats::median(det[!x])
   }
-  dir <- if (params$drop[["k"]] > 0) 1 else -1
-  bisect(function(sh) loss(dir * sh), target, 0, 1) * dir
+  bisect(loss, target, 0, 0.25)
 }
 
 # Root of an increasing f(x) = target on x >= lo: the upper end doubles until it brackets the target.
@@ -48,7 +46,7 @@ bisect <- function(f, target, lo, hi, tol = 1e-3) {
   (lo + hi) / 2
 }
 
-make_sim_case <- function(params, study, P, beta, gamma, fc = 1, Ds = 1, fcd = 1, x0_shift = 0,
+make_sim_case <- function(params, study, P, beta, gamma, fc = 1, Ds = 1, fcd = 1, drop_shift = 0,
                           n_donor = 6, n_cell = 30, seed, n_sets = 1000) {
   study <- match.arg(study, STUDIES)
   pool <- params$pool
@@ -74,7 +72,7 @@ make_sim_case <- function(params, study, P, beta, gamma, fc = 1, Ds = 1, fcd = 1
       }
       names(mult) <- sub("^[0-9]+\\.", "", names(mult))
     }
-    shift <- if (study %in% c("sparsity_null", "fc_confounded", "dispersion_confounded")) x0_shift else 0
+    shift <- if (study %in% c("sparsity_null", "fc_confounded", "dispersion_confounded")) drop_shift else 0
     sim <- simulate_counts(params, n_donor, n_cell, mult, disp, shift, seed = seed + 1e6)
     c(sim, list(sets = sets, altered = altered, direction = direction))
   })

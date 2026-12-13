@@ -61,11 +61,15 @@ For dataset d, from its read counts (genes with ≥ 3 cells with counts > 0), a 
 - Detected counts: per gene, mean and NB dispersion from the moments of the positive counts (zero-truncated
   NB), at the mean library size; dispersion loess-trended on log mean, floor 0.01. μ_g is the per-million
   composition before dropout; library sizes are taken before dropout.
-- Dropout: logistic in log μ_g with k > 0, P(drop) = 1 / (1 + exp(k (log μ_g − x0 − e_c))), fitted by
-  least squares to the share of NB-positive counts that are missing; e_c ~ N(0, τ²) is a per-cell capture
-  offset (Smart-seq cells differ widely in genes detected).
-- τ and a shift of x0 are set by bisection so that simulated cells (real number of donors, about half the
-  real cells per donor in each cohort) match the real median and IQR of detected genes per cell.
+- Dropout: gene-specific, P(drop)_{g,c} = plogis(ℓ_g + e_c), ℓ_g the logit of the gene's share of
+  NB-positive counts that are missing (clipped to [0.001, 0.999]); e_c ~ N(0, τ²) a per-cell capture
+  offset (Smart-seq cells differ widely in genes detected). Gene-specific because Smart-seq zeros are largely
+  on/off expression, not a function of the mean: a mean-dependent logistic came out flat (k ≈ 0.05) and gave
+  the top expression decile 72% zeros against 43% real (pancreas).
+- τ and a common logit shift are set by bisection so that simulated cells (real number of donors, about
+  half the real cells per donor in each cohort) match the real median and IQR of detected genes per cell.
+- Sparsity shift: the X cells' dropout logit is raised by the amount that lowers their median detected
+  genes by 20%.
 - Donors: each donor's per-gene log-mean offset ~ N(0, σ_d²), σ_d from the between-donor variance of
   log pseudobulk means minus sampling variance, floor 0.05.
 - TPM: counts divided by the gene's length, scaled to 1e6 (as `to_tpm`).

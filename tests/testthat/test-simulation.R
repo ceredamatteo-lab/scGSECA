@@ -9,20 +9,20 @@ test_that("fit_sim_params recovers NB means and dispersions and stays finite", {
   expect_true(all(is.finite(p$phi)) && all(p$phi >= 0.01))
   expect_equal(median(p$phi[-1]), phi, tolerance = 0.15)
   expect_true(cor(log(p$mu[-1]), log(mu[names(p$mu)[-1]])) > 0.99)
-  expect_true(all(is.finite(drop_prob(p$mu, p$drop))))
+  expect_true(all(is.finite(p$drop_logit)))
   expect_gte(p$sigma_d, 0.05)
   expect_true(all(p$pool %in% names(p$lengths)))
 })
-test_that("fit_sim_params separates dropout from NB dispersion in zero-inflated counts", {
+test_that("fit_sim_params separates gene-specific dropout from NB dispersion", {
   set.seed(11); g <- 1500; n <- 300
   mu <- setNames(exp(runif(g, log(2), log(2000))), paste0("g", 1:g))
-  lib <- rep(sum(mu), n)
   y <- matrix(rnbinom(g * n, mu = rep(mu, n), size = 1 / 0.5), g, dimnames = list(names(mu), paste0("c", 1:n)))
-  pd <- 1 / (1 + exp(1.5 * (log(mu / sum(mu) * 1e6) - 4)))          # true k 1.5, x0 4 on the per-million scale
-  y[matrix(runif(g * n), g) < pd] <- 0L
+  on <- runif(g, 0.2, 1)                                                   # on/off genes, independent of the mean
+  y[matrix(runif(g * n), g) > on] <- 0L
   p <- fit_sim_params(y, setNames(rep(c("a", "b"), each = 150), colnames(y)), setNames(round(runif(g, 500, 5000)), names(mu)))
   expect_equal(median(p$phi), 0.5, tolerance = 0.3)
-  expect_gt(p$drop[["k"]], 0.75); expect_equal(p$drop[["x0"]], 4, tolerance = 0.25)
+  sim <- simulate_counts(p, 2, 150, seed = 2)$counts
+  expect_gt(cor(rowMeans(sim[names(p$mu), ] == 0), rowMeans(y[names(p$mu), ] == 0)), 0.95)
 })
 test_that("cell capture spread and centre are matched to the real detected-gene median and IQR", {
   set.seed(12); g <- 2000; n <- 200
@@ -42,9 +42,6 @@ test_that("cell capture spread and centre are matched to the real detected-gene 
 test_that("truncated_nb stays finite and positive for extreme overdispersion", {
   r <- truncated_nb(c(89, 3.3, 0.58, 346), c(2.1e5, 129, 0.087, 2.8e6))
   expect_true(all(is.finite(r$mu) & r$mu > 0 & is.finite(r$phi) & r$phi >= 0.01))
-})
-test_that("drop_prob falls with mean", {
-  expect_true(drop_prob(1, c(k = 2, x0 = 1)) > drop_prob(100, c(k = 2, x0 = 1)))
 })
 
 p_toy <- local({                                     # Smart-seq-like: NB counts, logistic dropout, cell capture offsets
@@ -74,8 +71,8 @@ test_that("dispersion at fcd 1 keeps the mean and raises the variance", {
   expect_gt(median(apply(r, 1, var) / apply(s, 1, var), na.rm = TRUE), 2)     # genes never seen in Y give 0/0
 })
 test_that("the sparsity shift lowers detected genes per X cell by about 20%", {
-  sh <- calibrate_x0_shift(p_toy, 0.2, seed = 1)
-  cs <- make_sim_case(p_toy, "sparsity_null", P = 25, beta = 0, gamma = 0, x0_shift = sh, n_donor = 2, n_cell = 50, seed = 4, n_sets = 10)
+  sh <- calibrate_drop_shift(p_toy, 0.2, seed = 1)
+  cs <- make_sim_case(p_toy, "sparsity_null", P = 25, beta = 0, gamma = 0, drop_shift = sh, n_donor = 2, n_cell = 50, seed = 4, n_sets = 10)
   det <- colSums(cs$counts > 0); x <- cs$cohort == "X"
   expect_equal(1 - median(det[x]) / median(det[!x]), 0.2, tolerance = 0.04)
   expect_length(cs$altered, 0)

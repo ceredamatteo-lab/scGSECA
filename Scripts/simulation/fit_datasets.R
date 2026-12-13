@@ -33,10 +33,10 @@ for (ds in c("pancreas", "gbm", "lawlor")) {
   n_donor <- length(unique(d$donor)); n_cell <- max(5, round(stats::median(table(d$donor)) / 2))
   sim <- simulate_counts(p, n_donor, n_cell, seed = 1)
   rows[[ds]] <- rbind(summ(real, p$lengths, p$mu, "real", ds), summ(sim$counts, p$lengths, p$mu, "simulated", ds))
-  rows[[ds]]$sigma_d <- p$sigma_d; rows[[ds]]$drop_k <- p$drop[["k"]]; rows[[ds]]$drop_x0 <- p$drop[["x0"]]
+  rows[[ds]]$sigma_d <- p$sigma_d; rows[[ds]]$tau <- p$tau; rows[[ds]]$median_drop <- stats::plogis(stats::median(p$drop_logit))
   rows[[ds]]$median_phi <- stats::median(p$phi); rows[[ds]]$pool <- length(p$pool)
-  message(sprintf("%s: %d genes, pool %d, sigma_d %.3f, drop k %.2f x0 %.2f", ds, length(p$mu), length(p$pool),
-                  p$sigma_d, p$drop[["k"]], p$drop[["x0"]]))
+  message(sprintf("%s: %d genes, pool %d, sigma_d %.3f, tau %.2f, median dropout %.2f", ds, length(p$mu), length(p$pool),
+                  p$sigma_d, p$tau, stats::plogis(stats::median(p$drop_logit))))
 }
 r <- do.call(rbind, rows)
 utils::write.csv(r, file.path(out, "realism.csv"), row.names = FALSE)

@@ -2,19 +2,17 @@
 #
 # Two-part model of a cell's count for gene g:
 #   count  ~ NB(mean = L_c * mu_g / 1e6 * exp(offset_donor,g), size = 1 / phi_g)
-#   then dropped to 0 with probability drop_prob(mu_g, x0 + e_c), e_c ~ N(0, tau^2) a per-cell capture offset.
+#   then dropped to 0 with probability plogis(drop_logit_g + e_c), e_c ~ N(0, tau^2) a per-cell capture offset.
 # Parameters:
 #   mu      per-million mean before dropout, from the detected counts (zero-truncated NB moments)
 #   phi     NB dispersion from the detected counts, loess-trended on log mu, floor 0.01
-#   drop    logistic dropout c(k, x0), k > 0: P(drop) = 1 / (1 + exp(k * (log mu - x0))), least squares on the
-#           share of NB-positive counts that are missing
-#   tau     SD of the per-cell x0 offset; tau and a shift of x0 are set so that simulated cells match the real
+#   drop_logit  per-gene logit of the share of NB-positive counts that are missing (on/off genes: Smart-seq
+#               zeros are gene-specific, not a function of the mean), clipped to [0.001, 0.999]
+#   tau     SD of the per-cell logit offset; tau and a common logit shift are set so simulated cells match the real
 #           median and IQR of detected genes per cell (moment matching on the data, before any method runs)
 #   lib     library sizes before dropout, to sample from
 #   sigma_d SD of donor log-mean offsets (between-donor variance minus sampling variance), floor 0.05
 #   pool    genes detected in >= 10% of cells (gene-set universe)
-
-drop_prob <- function(mu, drop) 1 / (1 + exp(drop[["k"]] * (log(mu) - drop[["x0"]])))
 
 # Expected NB zero fraction per gene, averaged over the given library sizes.
 nb_zero <- function(mu, phi, lib) {
@@ -53,10 +51,8 @@ fit_sim_params <- function(counts, donor, lengths, calibrate_cells = TRUE) {
   lib_pre <- lib * sum(m) / colSums(z)                                  # totals before dropout
 
   nb0 <- nb_zero(mu, phi, lib_pre)
-  p_hat <- pmin(pmax(1 - (npos / ncol(y)) / (1 - nb0), 0), 1)          # NB-positive counts that are missing
-  loss <- function(par) sum((p_hat - drop_prob(mu, c(k = par[1], x0 = par[2])))^2)
-  o <- stats::optim(c(1, stats::median(log(mu))), loss, method = "L-BFGS-B", lower = c(0.01, -20), upper = c(10, 20))
-  drop <- c(k = o$par[1], x0 = o$par[2])
+  p_hat <- pmin(pmax(1 - (npos / ncol(y)) / (1 - nb0), 1e-3), 1 - 1e-3)  # NB-positive counts that are missing
+  drop_logit <- setNames(stats::qlogis(p_hat), keep)
 
   sigma_d <- 0.05
   ds <- sort(unique(donor))
@@ -69,25 +65,25 @@ fit_sim_params <- function(counts, donor, lengths, calibrate_cells = TRUE) {
     sigma_d <- max(sqrt(max(stats::median(between - samp), 0)), 0.05)
   }
   pool <- keep[rowMeans(y > 0) >= 0.1]
-  p <- list(mu = mu, phi = phi, drop = drop, tau = 0, lib = unname(lib_pre), sigma_d = sigma_d,
+  p <- list(mu = mu, phi = phi, drop_logit = drop_logit, tau = 0, lib = unname(lib_pre), sigma_d = sigma_d,
             lengths = lengths[keep], pool = pool)
   if (calibrate_cells) p <- calibrate_cells(p, colSums(y > 0), length(ds), round(stats::median(table(donor))))
   p
 }
 
-# Set tau (spread) and shift x0 (centre) so simulated detected genes per cell match the real median and IQR.
+# Set tau (spread) and a common logit shift (centre) so simulated detected genes per cell match the real median and IQR.
 calibrate_cells <- function(p, real_det, n_donor, cells_per_donor, seed = 7) {
   n_cell <- max(10, min(50, round(cells_per_donor / 2)))
   det <- function(tau, dx) {
-    q <- p; q$tau <- tau; q$drop[["x0"]] <- p$drop[["x0"]] + dx
+    q <- p; q$tau <- tau; q$drop_logit <- p$drop_logit + dx
     colSums(simulate_counts(q, max(n_donor, 1), n_cell, seed = seed)$counts > 0)
   }
-  centre <- function(tau) {                       # x0 shift matching the real median (detection falls as x0 rises)
+  centre <- function(tau) {                       # logit shift matching the real median (detection falls as it rises)
     target <- stats::median(real_det)
     if (stats::median(det(tau, 0)) > target) bisect(function(dx) -stats::median(det(tau, dx)), -target, 0, 1, tol = 0.01)
     else -bisect(function(u) stats::median(det(tau, -u)), target, 0, 1, tol = 0.01)
   }
   p$tau <- bisect(function(tau) stats::IQR(det(tau, centre(tau))), stats::IQR(real_det), 0, 0.5, tol = 0.01)
-  p$drop[["x0"]] <- p$drop[["x0"]] + centre(p$tau)
+  p$drop_logit <- p$drop_logit + centre(p$tau)
   p
 }
