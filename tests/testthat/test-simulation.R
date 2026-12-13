@@ -13,14 +13,42 @@ test_that("fit_sim_params recovers NB means and dispersions and stays finite", {
   expect_gte(p$sigma_d, 0.05)
   expect_true(all(p$pool %in% names(p$lengths)))
 })
+test_that("fit_sim_params separates dropout from NB dispersion in zero-inflated counts", {
+  set.seed(11); g <- 1500; n <- 300
+  mu <- setNames(exp(runif(g, log(2), log(2000))), paste0("g", 1:g))
+  lib <- rep(sum(mu), n)
+  y <- matrix(rnbinom(g * n, mu = rep(mu, n), size = 1 / 0.5), g, dimnames = list(names(mu), paste0("c", 1:n)))
+  pd <- 1 / (1 + exp(1.5 * (log(mu / sum(mu) * 1e6) - 4)))          # true k 1.5, x0 4 on the per-million scale
+  y[matrix(runif(g * n), g) < pd] <- 0L
+  p <- fit_sim_params(y, setNames(rep(c("a", "b"), each = 150), colnames(y)), setNames(round(runif(g, 500, 5000)), names(mu)))
+  expect_equal(median(p$phi), 0.5, tolerance = 0.3)
+  expect_gt(p$drop[["k"]], 0.75); expect_equal(p$drop[["x0"]], 4, tolerance = 0.25)
+})
+test_that("cell capture spread and centre are matched to the real detected-gene median and IQR", {
+  set.seed(12); g <- 2000; n <- 200
+  mu <- setNames(exp(runif(g, log(2), log(2000))), paste0("g", 1:g))
+  eff <- rnorm(n, 0, 1)                                                    # true per-cell x0 offsets
+  y <- matrix(rnbinom(g * n, mu = rep(mu, n), size = 2), g, dimnames = list(names(mu), paste0("c", 1:n)))
+  pd <- 1 / (1 + exp(1.5 * (outer(log(mu / sum(mu) * 1e6), rep(1, n)) - 4 - rep(eff, each = g))))
+  y[matrix(runif(g * n), g) < pd] <- 0L
+  p <- fit_sim_params(y, setNames(rep(c("a", "b"), each = 100), colnames(y)), setNames(round(runif(g, 500, 5000)), names(mu)))
+  real <- colSums(y > 0)
+  sim <- colSums(simulate_counts(p, 2, 100, seed = 3)$counts > 0)
+  expect_equal(median(sim) / median(real), 1, tolerance = 0.05)
+  expect_equal(IQR(sim) / IQR(real), 1, tolerance = 0.25)
+  expect_gt(p$tau, 0)
+})
+
 test_that("drop_prob falls with mean", {
   expect_true(drop_prob(1, c(k = 2, x0 = 1)) > drop_prob(100, c(k = 2, x0 = 1)))
 })
 
-p_toy <- local({
-  set.seed(2); g <- 3000
-  y <- matrix(rnbinom(g * 120, mu = rep(exp(runif(g, 0, 6)), 120), size = 2), g,
-              dimnames = list(paste0("g", 1:g), paste0("c", 1:120)))
+p_toy <- local({                                     # Smart-seq-like: NB counts, logistic dropout, cell capture offsets
+  set.seed(2); g <- 3000; n <- 120
+  mu <- exp(runif(g, 0, 6)); pm <- log(mu / sum(mu) * 1e6)
+  y <- matrix(rnbinom(g * n, mu = rep(mu, n), size = 2), g, dimnames = list(paste0("g", 1:g), paste0("c", 1:n)))
+  pd <- 1 / (1 + exp(1.5 * (outer(pm, rep(1, n)) - 4 - rep(rnorm(n, 0, 0.5), each = g))))
+  y[matrix(runif(g * n), g) < pd] <- 0L
   fit_sim_params(y, setNames(rep(c("a", "b", "c"), 40), colnames(y)), setNames(round(runif(g, 500, 5000)), rownames(y)))
 })
 test_that("make_sim_case builds within-donor cohorts and disjoint altered sets", {
@@ -39,7 +67,7 @@ test_that("dispersion at fcd 1 keeps the mean and raises the variance", {
   g <- unlist(a$sets[a$altered]); x <- a$cohort == "X"
   r <- a$counts[g, x] / colSums(a$counts[, x]); s <- a$counts[g, !x] / colSums(a$counts[, !x])
   expect_equal(mean(rowMeans(r)) / mean(rowMeans(s)), 1, tolerance = 0.1)
-  expect_gt(median(apply(r, 1, var) / apply(s, 1, var)), 2)
+  expect_gt(median(apply(r, 1, var) / apply(s, 1, var), na.rm = TRUE), 2)     # genes never seen in Y give 0/0
 })
 test_that("the sparsity shift lowers detected genes per X cell by about 20%", {
   sh <- calibrate_x0_shift(p_toy, 0.2, seed = 1)

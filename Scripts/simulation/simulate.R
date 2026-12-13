@@ -6,7 +6,7 @@ STUDIES <- c("null", "sparsity_null", "fc", "dispersion", "fc_confounded", "disp
 
 # Counts for n_donor donors, each with n_cell Y cells and n_cell X cells (cells named d<i>_<Y|X><j>).
 # mult, disp: per-gene multipliers of the mean and of the NB dispersion in X cells (named, default 1).
-# x0_shift: added to the dropout midpoint x0 in X cells only.
+# x0_shift: added to the dropout midpoint x0 in X cells only; every cell also has a capture offset ~ N(0, tau^2).
 simulate_counts <- function(params, n_donor, n_cell, mult = NULL, disp = NULL, x0_shift = 0, seed) {
   g <- names(params$mu)
   with_seed(seed, {
@@ -21,8 +21,9 @@ simulate_counts <- function(params, n_donor, n_cell, mult = NULL, disp = NULL, x
     if (!is.null(mult)) m[names(mult), is_x] <- m[names(mult), is_x] * mult
     if (!is.null(disp)) size[names(disp), is_x] <- size[names(disp), is_x] / disp
     y <- matrix(stats::rnbinom(length(m), size = size, mu = m), length(g), dimnames = list(g, cells))
-    pd <- matrix(drop_prob(params$mu, params$drop), length(g), length(cells))
-    if (x0_shift != 0) pd[, is_x] <- drop_prob(params$mu, c(k = params$drop[["k"]], x0 = params$drop[["x0"]] + x0_shift))
+    eff <- stats::rnorm(length(cells), 0, if (is.null(params$tau)) 0 else params$tau) + ifelse(is_x, x0_shift, 0)
+    pd <- 1 / (1 + exp(params$drop[["k"]] * (outer(log(params$mu), rep(1, length(cells))) -
+                                              params$drop[["x0"]] - rep(eff, each = length(g)))))
     y[y > 0 & matrix(stats::runif(length(y)), nrow(y)) < pd] <- 0L
     storage.mode(y) <- "integer"
     list(counts = y, donor = donor, cohort = setNames(factor(ifelse(is_x, "X", "Y"), levels = c("Y", "X")), cells))
@@ -36,12 +37,14 @@ calibrate_x0_shift <- function(params, target = 0.2, seed = 1, n_donor = 4, n_ce
     det <- colSums(s$counts > 0); x <- s$cohort == "X"
     1 - stats::median(det[x]) / stats::median(det[!x])
   }
-  lo <- 0; hi <- if (params$drop[["k"]] > 0) 20 else -20
-  for (i in 1:30) {
-    mid <- (lo + hi) / 2
-    if (loss(mid) < target) lo <- mid else hi <- mid
-    if (abs(hi - lo) < 1e-3) break
-  }
+  dir <- if (params$drop[["k"]] > 0) 1 else -1
+  bisect(function(sh) loss(dir * sh), target, 0, 1) * dir
+}
+
+# Root of an increasing f(x) = target on x >= lo: the upper end doubles until it brackets the target.
+bisect <- function(f, target, lo, hi, tol = 1e-3) {
+  for (i in 1:40) { if (f(hi) >= target) break; lo <- hi; hi <- hi * 2 }
+  for (i in 1:40) { mid <- (lo + hi) / 2; if (f(mid) < target) lo <- mid else hi <- mid; if (hi - lo < tol) break }
   (lo + hi) / 2
 }
 

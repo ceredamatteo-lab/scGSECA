@@ -55,24 +55,29 @@ to the existing semi-synthetic benchmark (real cells, binomial thinning), which 
 - C. GSECA grid on the real-cell thinning benchmark. Most realistic, but not "simulated data", and altering
   25% of 1,000 sets distorts every cell.
 
-## The simulator (fixed rule)
+## The simulator (fixed rule; amended before any method ran on simulated data)
 
-For dataset d, from its read counts (genes with ≥ 3 cells with counts > 0):
-- Library size: the empirical distribution of total counts per cell (sampled with replacement).
-- Gene mean μ_g: mean of counts per million over cells; NB dispersion φ_g: method-of-moments on
-  library-size-normalised counts among cells, trended on log μ (loess), floor 0.01.
-- Dropout: logistic in log μ_g, P(drop) = 1 / (1 + exp(k (log μ_g − x0))), with k and x0 fitted by least
-  squares to the excess of the observed zero fraction over the NB zero fraction, per gene.
-- Donors: each donor's per-gene log-mean offset ~ N(0, σ_d²), σ_d estimated from the between-donor
-  variance of log pseudobulk means (minus the expected sampling variance), floor 0.05.
-- A cell's counts: y = NB(mean = L_c μ_g e^{offset_{donor,g}} · m_{c,g}, size = 1/φ_g), then each
-  positive value set to 0 with probability P(drop). m_{c,g} is the alteration multiplier (below).
-- TPM: counts divided by the gene's length from the repository's table, scaled to 1e6 (as `to_tpm`).
-  Simulated genes keep the real genes' names and lengths.
+For dataset d, from its read counts (genes with ≥ 3 cells with counts > 0), a two-part Smart-seq model:
+- Detected counts: per gene, mean and NB dispersion from the moments of the positive counts (zero-truncated
+  NB), at the mean library size; dispersion loess-trended on log mean, floor 0.01. μ_g is the per-million
+  composition before dropout; library sizes are taken before dropout.
+- Dropout: logistic in log μ_g with k > 0, P(drop) = 1 / (1 + exp(k (log μ_g − x0 − e_c))), fitted by
+  least squares to the share of NB-positive counts that are missing; e_c ~ N(0, τ²) is a per-cell capture
+  offset (Smart-seq cells differ widely in genes detected).
+- τ and a shift of x0 are set by bisection so that simulated cells (real number of donors, about half the
+  real cells per donor in each cohort) match the real median and IQR of detected genes per cell.
+- Donors: each donor's per-gene log-mean offset ~ N(0, σ_d²), σ_d from the between-donor variance of
+  log pseudobulk means minus sampling variance, floor 0.05.
+- TPM: counts divided by the gene's length, scaled to 1e6 (as `to_tpm`).
 
-Realism check: on simulated nulls with the real number of donors and cells, the median per-cell detected
-genes and zero-vs-mean curve must lie within the real data's interquartile range. If not, the dropout fit is
-reported as it is; no refitting toward any method's result.
+Why amended: the first fit (moments over all counts) gave dispersions of ~20 (edgeR's trend agreed, 4–100),
+because dropout zeros and capture differences inflate the variance; the dropout curve then came out flat
+(pancreas, gbm: k ≈ 0), highly expressed genes got too many zeros (top decile 43% vs 31% real), and the
+spread of detected genes per cell was far too narrow (pancreas IQR 2,669–2,908 vs 2,352–3,728 real).
+Moment matching to the real detected-gene distribution is a fit to the data, done before any method runs.
+
+Realism check: zero fraction by mean decile, detected genes per cell, library size and tie fraction,
+simulated vs real, reported as they come.
 
 ## Design of a simulated case
 
