@@ -76,3 +76,7 @@ UCell and AUCell here are reimplementations of the published scores (Bioconducto
 ## Validation against the Bioconductor AUCell package (1.24.0)
 
 All 660 confirmatory cases were re-scored with `AUCell::AUCell_calcAUC` (aucMaxRank 5% of genes) and tested with the same within-donor label permutation (`Scripts/benchmark/validate_aucell.R`, `Results/confirm/aucell_validation.csv`). Per-set score correlation with the reimplementation: median 0.99995 (lowest 0.9976; the difference is random tie-breaking). Mean power per dataset is identical to four decimals (pancreas 0.5672, GBM 0.3161, islet 0.4033); the null false-positive rate differs by at most 0.25 percentage points. The UCell package could not be installed here (a CRAN dependency is blocked), so UCell remains a reimplementation.
+
+## Validation against the Bioconductor UCell package (2.14.0)
+
+All 660 confirmatory cases were re-scored with `UCell::ScoreSignatures_UCell` (maxRank 1500) and tested with the same within-donor label permutation (`Scripts/benchmark/validate_ucell.R`, run on cgb-tower). Per-set score correlation with the reimplementation: 0.9999997 in every case. Power is identical in all 540 altered cases (pancreas 0.5178, GBM 0.2411, islet 0.4039); the null false-positive rate is identical in 653 of 660 cases and differs by at most 1.1 percentage points (one set) in the rest. Both competitors of the benchmark are therefore equivalent to their published packages, and the confirmatory verdict stands as reported.
