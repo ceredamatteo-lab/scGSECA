@@ -6,7 +6,7 @@
 # within-donor label-permutation test. Output: one row per case with the FPR and power of
 #   ucell_pkg  (package scores)  and  ucell (reimplementation, recomputed here),
 # and the median per-set correlation between the two score matrices.
-#   Rscript Scripts/benchmark/validate_aucell.R --seeds 6:15 --out Results/confirm/ucell_validation.csv
+#   Rscript Scripts/benchmark/validate_ucell.R --seeds 6:15 --out Results/confirm/ucell_validation.csv
 
 args <- commandArgs(trailingOnly = TRUE)
 opt <- function(name, default = NULL) { i <- match(paste0("--", name), args); if (is.na(i)) default else args[i + 1] }
