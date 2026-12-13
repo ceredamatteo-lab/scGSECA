@@ -1,6 +1,7 @@
 # scGSECA on simulated data (GSECA-style) — design
 
-Date: 2026-12-13. Decided by Matteo Cereda: approach A (parametric simulation, as in GSECA, Lauria et al.
+Date: 2026-12-13 (amended the same day, before any run: type I error definition; set count when the
+gene pool is too small). Decided by Matteo Cereda: approach A (parametric simulation, as in GSECA, Lauria et al.
 NAR 2020), "remember the sparsity confounder of Smart-seq". Supplementary to the confirmatory benchmark;
 it does not reopen the go/no-go verdict (no-go by 0.004 on Lawlor power, spec 2026-12-11).
 
@@ -78,7 +79,8 @@ reported as it is; no refitting toward any method's result.
 - Main grid: 6 donors, 30 cells per cohort per donor, cohorts Y and X inside every donor.
   Size sweep (nulls and the fold-change study at fc 2 only): donors ∈ {4, 8} × cells per cohort per donor ∈ {15, 50}.
 - 1,000 gene sets of size P ∈ {25, 100} drawn from genes detected in ≥ 10% of the real cells and present in
-  the length table; a fraction β ∈ {0.05, 0.25} altered;
+  the length table; a fraction β ∈ {0.05, 0.25} altered. Where the pool cannot hold the altered genes
+  disjointly at half its size (β·N·γ·P > pool/2), N is lowered to floor(pool / (2 β γ P)) and β kept;
   within an altered set a fraction γ ∈ {0.25, 0.5} of genes altered; altered genes are not shared between
   altered sets (as in GSECA's generator).
 - Fold-change study: m = fc ∈ {1.5, 2, 3} (up sets) or 1/fc (down sets) in every cohort-X cell.
@@ -93,8 +95,9 @@ reported as it is; no refitting toward any method's result.
 
 ## Metrics
 
-At FDR ≤ 0.05: type I error (fraction of all 1,000 sets called, nulls), power (called among altered),
-precision, F1, and direction (sign of `shift` among called altered sets, fold-change study).
+Type I error: fraction of unaltered sets with p ≤ 0.05 (nominal, as in the confirmatory benchmark's 7.5%
+rule; BH on an all-null case calls almost nothing for any method). At FDR ≤ 0.05: power (called among
+altered), precision, F1, and direction (sign of `shift` agrees with the set's up/down, fold-change study).
 
 ## Pre-stated reading (fixed before any simulated run)
 
