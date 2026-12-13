@@ -32,6 +32,18 @@ truncated_nb <- function(mpos, vpos, iter = 100) {
   list(mu = mu, phi = phi)
 }
 
+# Per-million mean at which an NB with dispersion phi is detected (count > 0) in a share `det` of cells
+# with library sizes `lib` (bisection on log mean, vectorised over genes).
+min_mean_for_detection <- function(det, phi, lib) {
+  lo <- rep(log(1e-6), length(det)); hi <- rep(log(1e7), length(det))
+  for (i in 1:60) {
+    mid <- (lo + hi) / 2
+    up <- 1 - nb_zero(exp(mid), phi, lib) < det
+    lo[up] <- mid[up]; hi[!up] <- mid[!up]
+  }
+  exp((lo + hi) / 2)
+}
+
 fit_sim_params <- function(counts, donor, lengths, calibrate_cells = TRUE) {
   keep <- rownames(counts)[rowSums(counts > 0) >= 3 & rownames(counts) %in% names(lengths)]
   y <- counts[keep, , drop = FALSE]
@@ -47,6 +59,11 @@ fit_sim_params <- function(counts, donor, lengths, calibrate_cells = TRUE) {
   fit <- stats::loess(log(tn$phi[ok]) ~ log(m[ok]), span = 0.5, degree = 1)
   lm <- pmin(pmax(log(m), min(log(m[ok]))), max(log(m[ok])))
   phi <- setNames(pmax(exp(stats::predict(fit, lm)), 0.01), keep)
+  # A gene can be detected no more often than its NB allows: where the fitted mean predicts fewer detections
+  # than observed (common for low-count genes), raise it until the NB alone gives the observed detection rate.
+  det <- npos / ncol(y)
+  short <- 1 - nb_zero(m / mean(lib) * 1e6, phi, lib) < det
+  if (any(short)) m[short] <- min_mean_for_detection(det[short], phi[short], lib) * mean(lib) / 1e6
   mu <- setNames(m / sum(m) * 1e6, keep)                                # composition before dropout
   lib_pre <- lib * sum(m) / colSums(z)                                  # totals before dropout
 

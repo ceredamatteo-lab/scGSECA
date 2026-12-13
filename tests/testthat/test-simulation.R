@@ -39,6 +39,15 @@ test_that("cell capture spread and centre are matched to the real detected-gene 
   expect_gt(p$tau, 0)
 })
 
+test_that("low-count genes keep their observed detection rate", {
+  set.seed(13); g <- 1500; n <- 200
+  mu <- setNames(c(runif(500, 0.2, 1.5), exp(runif(1000, log(2), log(500)))), paste0("g", 1:g))
+  y <- matrix(rnbinom(g * n, mu = rep(mu, n), size = 2), g, dimnames = list(names(mu), paste0("c", 1:n)))
+  p <- fit_sim_params(y, setNames(rep(c("a", "b"), each = 100), colnames(y)), setNames(round(runif(g, 500, 5000)), names(mu)))
+  low <- intersect(names(mu)[1:500], names(p$mu))
+  sim <- simulate_counts(p, 2, 100, seed = 4)$counts
+  expect_lt(abs(mean(rowMeans(sim[low, ] > 0)) - mean(rowMeans(y[low, ] > 0))), 0.05)
+})
 test_that("truncated_nb stays finite and positive for extreme overdispersion", {
   r <- truncated_nb(c(89, 3.3, 0.58, 346), c(2.1e5, 129, 0.087, 2.8e6))
   expect_true(all(is.finite(r$mu) & r$mu > 0 & is.finite(r$phi) & r$phi >= 0.01))
