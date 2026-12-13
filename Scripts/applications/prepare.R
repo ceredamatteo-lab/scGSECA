@@ -10,6 +10,8 @@
 #   interneuron    GSE93593 (Close 2017, Smart-seq2): DCX+ vs DCX- cells within each day of culture, donor = day
 #   pancreas       GSE81547 (Enge 2017, Smart-seq2): alpha vs beta cells within each donor
 #   islet          GSE86469 (Lawlor 2017, C1/SMARTer): alpha vs beta cells within each donor
+#   segerstolpe    E-MTAB-5061 (Segerstolpe 2016, Smart-seq2): alpha vs beta cells within each donor
+#   petropoulos    E-MTAB-3929 (Petropoulos 2016, Smart-seq2): lineages within each embryo (>= 5 cells per lineage)
 args <- commandArgs(trailingOnly = TRUE)
 data_dir <- if (length(args) >= 1) args[1] else "~/data"
 out_dir <- if (length(args) >= 2) args[2] else "Results/applications/input"
@@ -85,3 +87,24 @@ counts <- rowsum(round(as.matrix(x[!is.na(sym), ])), sym[!is.na(sym)])
 k <- m$`cell type` %in% c("Alpha", "Beta")
 write_app("islet", counts_to_tpm(counts),
           data.frame(cell = m$`!Sample_title`[k], group = tolower(m$`cell type`[k]), donor = m$`islet unos id`[k]))
+
+# Pancreas (Segerstolpe, E-MTAB-5061, Smart-seq2): alpha vs beta within each donor; cells marked "not OK" left out
+sd <- utils::read.delim(file.path(data_dir, "emtab5061", "E-MTAB-5061.sdrf.txt"), check.names = FALSE)
+sd <- sd[!duplicated(sd$`Source Name`) & sd$`Characteristics [single cell quality]` != "not OK" &
+         sd$`Characteristics [inferred cell type]` %in% c("alpha cell", "beta cell"), ]
+f <- file.path(data_dir, "emtab5061", "pancreas_refseq_rpkms_counts_3514sc.txt")
+hdr <- strsplit(readLines(f, n = 1), "\t")[[1]][-1]
+x <- utils::read.delim(f, header = FALSE, skip = 1, check.names = FALSE)
+counts <- as.matrix(x[, 2 + length(hdr) + seq_along(hdr)]); colnames(counts) <- hdr
+counts <- rowsum(round(counts), x[[1]])
+write_app("segerstolpe", counts_to_tpm(counts),
+          data.frame(cell = sd$`Source Name`, group = sub(" cell$", "", sd$`Characteristics [inferred cell type]`),
+                     donor = sd$`Characteristics [individual]`))
+
+# Embryos (Petropoulos, E-MTAB-3929, Smart-seq2): lineages within each embryo (>= 5 cells per lineage)
+sd <- utils::read.delim(file.path(data_dir, "emtab3929", "E-MTAB-3929.sdrf.txt"), check.names = FALSE)
+sd <- sd[!duplicated(sd$`Source Name`) & sd$`Characteristics[inferred lineage]` %in% c("epiblast", "primitive endoderm", "trophectoderm"), ]
+x <- utils::read.delim(file.path(data_dir, "emtab3929", "counts.txt"), row.names = 1, check.names = FALSE)
+write_app("petropoulos", counts_to_tpm(as.matrix(x)),
+          data.frame(cell = sd$`Source Name`, group = gsub(" ", "_", sd$`Characteristics[inferred lineage]`),
+                     donor = sd$`Characteristics[individual]`), min_cells = 5)
