@@ -3,7 +3,7 @@
 # Every contrast is within donor, as scGSECA requires.
 #
 #   Rscript Scripts/applications/prepare.R <data_dir> <out_dir> [groups]
-#   groups: comma-separated, any of original, nsclc, crc, hcc, melanoma, kp_lung (default: all)
+#   groups: comma-separated, any of original, nsclc, crc, hcc, kp_lung (default: all)
 #
 #   gbm_immune     GSE84465 (Darmanis 2017, Smart-seq2): immune cells, tumour core vs periphery, donor = patient
 #   gbm_neoplastic GSE84465: neoplastic cells, core vs periphery, donor = patient (patients with both)
@@ -16,7 +16,6 @@
 #   nsclc_{cd8,cd4,treg}  GSE99254 (Guo 2018, Smart-seq2): T cells, tumour vs adjacent normal vs blood, donor = patient
 #   crc_{cd8,cd4,treg}    GSE108989 (Zhang 2018, Smart-seq2): same design in colorectal cancer
 #   hcc_{cd8,cd4,nk,mac}  GSE140228 (Zhang 2019, Smart-seq2 part): CD45+ lineages, tumour vs normal vs blood, donor = patient
-#   melanoma_icb          GSE120575 (Sade-Feldman 2018, Smart-seq2): CD45+ cells, on-treatment vs baseline, donor = patient
 #   kp_lung               GSE154989 (Marjanovic 2020, Smart-seq2, mouse): tumour cell states within each mouse;
 #                         states are the authors' clusterK12, named here from published markers (see kp_states)
 #   The T-cell sets give tissue and subset only in the cell IDs: <P|N|T><TC|TH|TR...>...-<patient>; cells whose
@@ -126,6 +125,7 @@ write_app("petropoulos", counts_to_tpm(as.matrix(x)),
 # ---- Further Smart-seq2 applications -------------------------------------------------------------
 read_tpm_table <- function(f) {                       # geneID, symbol, cells...; duplicated symbols summed
   x <- utils::read.delim(gzfile(f), check.names = FALSE)
+  x <- x[!is.na(x$symbol) & x$symbol != "", ]
   rowsum(as.matrix(x[, -(1:2)]), x$symbol)
 }
 for (s in Filter(function(s) want(s[1]), list(c("nsclc", "gse99254", "GSE99254_NSCLC.TCell.S12346.TPM.txt.gz"),
@@ -155,18 +155,9 @@ for (a in names(lins)) {
 rm(tpm); invisible(gc())
 }
 
-if (want("melanoma")) {
-# Melanoma, immune checkpoint blockade: on-treatment vs baseline within each patient (values as deposited)
-f <- file.path(data_dir, "gse120575", "GSE120575_Sade_Feldman_melanoma_single_cells_TPM_GEO.txt.gz")
-hdr <- strsplit(readLines(gzfile(f), n = 2), "\t")
-x <- utils::read.delim(gzfile(f), header = FALSE, skip = 2, check.names = FALSE)
-cells <- hdr[[1]][-1]; x <- x[, seq_len(length(cells) + 1)]
-tpm <- rowsum(as.matrix(x[, -1]), x[[1]]); colnames(tpm) <- cells
-pt <- hdr[[2]][-1][seq_along(cells)]
-write_app("melanoma_icb", tpm, data.frame(cell = cells, group = ifelse(sub("_.*", "", pt) == "Post", "on_treatment", "baseline"),
-                                         donor = sub("^[^_]*_", "", pt)))
-rm(x, tpm); invisible(gc())
-}
+# GSE120575 (Sade-Feldman 2018, melanoma anti-PD-1) was considered and left out: its values are log2(TPM + 1) rounded
+# to two decimals, which ties a median 60% of each cell's expressed genes, so assign_classes() refuses it; the reads
+# are in dbGaP only.
 
 if (want("kp_lung")) {
 # KP / K mouse lung tumours: cell states within each mouse (log-scale normalised TPM as deposited; ranks are unchanged)
