@@ -64,8 +64,8 @@ def make(hallmark_csv, per_donor_csv, out_dir, min_cols=3):
     norm = TwoSlopeNorm(vcenter=0, vmin=-0.8, vmax=0.8); cmap = mpl.colormaps["RdBu_r"]
     rng = np.random.default_rng(1)
 
-    fig = plt.figure(figsize=(7.2, 9.6))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.75, 1], hspace=0.62, wspace=0.95, left=0.27, right=0.86, top=0.86, bottom=0.05)
+    fig = plt.figure(figsize=(7.2, 9.0))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.9, 1], hspace=0.5, wspace=0.95, left=0.27, right=0.86, top=0.86, bottom=0.05)
     axa = fig.add_subplot(gs[0, :]); axb = fig.add_subplot(gs[1, 0]); axc = fig.add_subplot(gs[1, 1])
     for _, r in sub[sub.set.isin(order)].iterrows():
         sig = r.fdr <= 0.05
@@ -81,10 +81,11 @@ def make(hallmark_csv, per_donor_csv, out_dir, min_cols=3):
         if lo > 0:
             axa.axvline(lo - 0.5, color="#BBBBBB", lw=0.6, zorder=0)
         axa.text((lo + hi - 1) / 2, len(order) - 0.5 + 0.6, name, ha="center", va="top", fontsize=8)
-    cax = fig.add_axes([0.27, 0.405, 0.18, 0.007])
+    y0 = axa.get_position().y0
+    cax = fig.add_axes([0.27, y0 - 0.052, 0.18, 0.007])
     cb = fig.colorbar(mpl.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation="horizontal", ticks=[-0.8, 0, 0.8])
     cb.set_label("shift: tumour − other  ·  first state − second", fontsize=7)
-    fig.text(0.52, 0.408, f"outlined: FDR ≤ 0.05; sets significant\nin ≥ {min_cols} contrasts; (n) = donors", fontsize=7, va="center")
+    fig.text(0.52, y0 - 0.049, f"outlined: FDR ≤ 0.05; sets significant\nin ≥ {min_cols} contrasts; (n) = donors", fontsize=7, va="center")
 
     for i, (a, lab) in enumerate(B):
         v = P[P.app == a]["shift"].values
