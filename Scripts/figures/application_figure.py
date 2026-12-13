@@ -5,6 +5,7 @@
 hallmark_all.csv: all run_scgseca.R results with columns app and contrast added.
 per_donor_examples.csv: per-donor shifts and class deltas (Scripts/figures/application_per_donor.R).
 """
+import re
 import sys
 from pathlib import Path
 import numpy as np
@@ -39,8 +40,8 @@ ECC = {"LE": "#2F356E", "ME": "#EFE663", "HE1": "#EED394", "HE2": "#D9A75B", "HE
 
 
 def nice(s):
-    s = s.replace("_", " ").lower()
-    for a, b in [("e2f", "E2F"), ("g2m", "G2M"), ("myc", "MYC"), ("kras", "KRAS"), ("dn", "down"), ("tnfa", "TNFα"), ("nfkb", "NF-κB"),
+    s = re.sub(r"\bdn\b", "down", s.replace("_", " ").lower()).replace("dna", "DNA")
+    for a, b in [("e2f", "E2F"), ("g2m", "G2M"), ("myc", "MYC"), ("kras", "KRAS"), ("tnfa", "TNFα"), ("nfkb", "NF-κB"),
                  ("wnt beta catenin", "WNT/β-catenin"), ("il2 stat5", "IL2–STAT5"), ("il6 jak stat3", "IL6–JAK–STAT3"),
                  ("mtorc1", "mTORC1"), ("uv ", "UV "), ("epithelial mesenchymal transition", "EMT"), ("interferon", "IFN")]:
         s = s.replace(a, b)

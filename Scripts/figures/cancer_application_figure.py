@@ -5,6 +5,7 @@
 hallmark_all.csv: run_hallmark.R output; cancer_per_donor.csv: Scripts/figures/cancer_per_donor.R output.
 Every shift is drawn as tumour minus the other tissue (T cells) or as the first named state minus the second (KP lung).
 """
+import re
 import sys
 from pathlib import Path
 import numpy as np
@@ -34,8 +35,8 @@ B_FDR = {"nsclc_cd8": ("blood_vs_tumour", "INTERFERON_GAMMA_RESPONSE"), "crc_cd8
 
 
 def nice(s):
-    s = s.replace("_", " ").lower()
-    for a, b in [("e2f", "E2F"), ("g2m", "G2M"), ("myc", "MYC"), ("kras", "KRAS"), ("dn", "down"), ("tnfa", "TNFα"), ("nfkb", "NF-κB"),
+    s = re.sub(r"\bdn\b", "down", s.replace("_", " ").lower()).replace("dna", "DNA")
+    for a, b in [("e2f", "E2F"), ("g2m", "G2M"), ("myc", "MYC"), ("kras", "KRAS"), ("tnfa", "TNFα"), ("nfkb", "NF-κB"),
                  ("wnt beta catenin", "WNT/β-catenin"), ("il2 stat5", "IL2–STAT5"), ("il6 jak stat3", "IL6–JAK–STAT3"),
                  ("tgf beta", "TGF-β"), ("mtorc1", "mTORC1"), ("pi3k akt mtor", "PI3K–AKT–mTOR"), ("uv ", "UV "), ("p53", "p53"),
                  ("epithelial mesenchymal transition", "EMT"), ("interferon", "IFN"), ("reactive oxygen species", "ROS")]:
@@ -51,6 +52,11 @@ def make(hallmark_csv, per_donor_csv, out_dir, min_cols=3):
                          "savefig.dpi": 400, "savefig.bbox": "tight", "pdf.fonttype": 42})
     sub = pd.concat([A[(A.app == a) & (A.contrast == c)].assign(col=i, s=A["shift"] * sg) for i, (a, c, sg, _) in enumerate(COLS)])
     nd = sub.groupby("col").n_donors.max()
+    cols = [i for i in range(len(COLS)) if nd.get(i, 0) >= 3]                # the >= 3-donor rule of the first figure
+    pos = {c: j for j, c in enumerate(cols)}
+    sub = sub[sub.col.isin(cols)].assign(col=lambda d: d.col.map(pos))
+    nd = {pos[c]: nd[c] for c in cols}; labels = [COLS[c][3] for c in cols]
+    groups = [(n, min(pos[c] for c in cols if lo <= c < hi), max(pos[c] for c in cols if lo <= c < hi) + 1) for n, lo, hi in GROUPS]
     nsig = sub.assign(sig=sub.fdr <= 0.05).groupby("set").sig.sum()
     keep = nsig[nsig >= min_cols].index
     order = (sub[sub.set.isin(keep)].groupby("set").s.mean().sort_values(ascending=False).index.tolist())
@@ -58,27 +64,27 @@ def make(hallmark_csv, per_donor_csv, out_dir, min_cols=3):
     norm = TwoSlopeNorm(vcenter=0, vmin=-0.8, vmax=0.8); cmap = mpl.colormaps["RdBu_r"]
     rng = np.random.default_rng(1)
 
-    fig = plt.figure(figsize=(7.2, 8.0))
-    gs = fig.add_gridspec(2, 2, width_ratios=[1.25, 1], height_ratios=[1, 1], hspace=0.5, wspace=0.95, left=0.22, right=0.86, bottom=0.1)
-    axa = fig.add_subplot(gs[:, 0]); axb = fig.add_subplot(gs[0, 1]); axc = fig.add_subplot(gs[1, 1])
+    fig = plt.figure(figsize=(7.2, 9.6))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.75, 1], hspace=0.62, wspace=0.95, left=0.27, right=0.86, top=0.86, bottom=0.05)
+    axa = fig.add_subplot(gs[0, :]); axb = fig.add_subplot(gs[1, 0]); axc = fig.add_subplot(gs[1, 1])
     for _, r in sub[sub.set.isin(order)].iterrows():
         sig = r.fdr <= 0.05
         axa.scatter(r.col, ri[r.set], s=26 if sig else 6, color=cmap(norm(np.clip(r.s, -0.8, 0.8))),
                     edgecolors="black" if sig else "none", linewidths=0.5, zorder=2)
     axa.set_yticks(range(len(order))); axa.set_yticklabels([nice(s) for s in order]); axa.set_ylim(len(order) - 0.5, -0.5)
-    axa.set_xticks(range(len(COLS))); axa.set_xticklabels([f"{c[3]} ({nd[i]})" for i, c in enumerate(COLS)], rotation=90)
+    axa.set_xticks(range(len(labels))); axa.set_xticklabels([f"{l} ({nd[i]})" for i, l in enumerate(labels)], rotation=90)
     axa.xaxis.tick_top(); axa.tick_params(length=0)
     for sp in axa.spines.values():
         sp.set_visible(False)
-    axa.set_xlim(-0.6, len(COLS) - 0.4)
-    for name, lo, hi in GROUPS:
+    axa.set_xlim(-0.6, len(labels) - 0.4)
+    for name, lo, hi in groups:
         if lo > 0:
             axa.axvline(lo - 0.5, color="#BBBBBB", lw=0.6, zorder=0)
-        axa.text((lo + hi - 1) / 2, len(order) - 0.5 + 0.9, name, ha="center", va="top", fontsize=7)
-    cax = fig.add_axes([0.22, 0.035, 0.18, 0.009])
+        axa.text((lo + hi - 1) / 2, len(order) - 0.5 + 0.6, name, ha="center", va="top", fontsize=8)
+    cax = fig.add_axes([0.27, 0.405, 0.18, 0.007])
     cb = fig.colorbar(mpl.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation="horizontal", ticks=[-0.8, 0, 0.8])
     cb.set_label("shift: tumour − other  ·  first state − second", fontsize=7)
-    fig.text(0.47, 0.04, f"outlined: FDR ≤ 0.05; sets significant\nin ≥ {min_cols} contrasts; (n) = donors", fontsize=7, va="center")
+    fig.text(0.52, 0.408, f"outlined: FDR ≤ 0.05; sets significant\nin ≥ {min_cols} contrasts; (n) = donors", fontsize=7, va="center")
 
     for i, (a, lab) in enumerate(B):
         v = P[P.app == a]["shift"].values
@@ -100,10 +106,10 @@ def make(hallmark_csv, per_donor_csv, out_dir, min_cols=3):
                 hatch=None if k == 0 else "////", label=f"{lab} (shift {-kp.loc[s, 'shift']:+.2f}, FDR {kp.loc[s, 'fdr']:.2g})")
     axc.axhline(0, color="#999999", lw=0.6); axc.set_xticks(range(6)); axc.set_xticklabels(CN)
     axc.set_ylabel("HPCS − AT2-like (% points)"); axc.set_title("KP lung: where the change sits", loc="left")
-    axc.legend(loc="upper left", fontsize=7, borderaxespad=0.1)
+    axc.set_ylim(-3.5, 14); axc.legend(loc="upper left", fontsize=7, borderaxespad=0.1)
     for ax, l in [(axb, "b"), (axc, "c")]:
         ax.text(-0.02, 1.12, l, transform=ax.transAxes, fontsize=10, fontweight="bold", va="bottom", ha="right")
-    fig.text(0.0, 0.985, "a", fontsize=10, fontweight="bold", va="top")
+    fig.text(0.0, 0.995, "a", fontsize=10, fontweight="bold", va="top")
     out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / "fig_applications_cancer.png")
     return fig
