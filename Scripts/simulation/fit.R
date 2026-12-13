@@ -71,11 +71,12 @@ fit_sim_params <- function(counts, donor, lengths, calibrate_cells = TRUE) {
   lm <- pmin(pmax(log(m), min(log(m[ok]))), max(log(m[ok])))
   phi <- setNames(pmax(exp(stats::predict(fit, lm)), 0.01), keep)
   # A gene can be detected no more often than its NB allows. Where the fitted NB predicts fewer detections than
-  # observed, first lower that gene's dispersion (keeping its mean, down to 0.01); if even that is short (low-count
+  # observed (by more than 2 sampling SEs and 2 points), first lower that gene's dispersion (keeping its mean, down to 0.01); if even that is short (low-count
   # genes), raise its mean until the NB alone gives the observed detection rate.
   det <- npos / ncol(y)
   pm <- m / mean(lib) * 1e6
-  short <- 1 - nb_zero(pm, phi, lib) < det
+  se <- sqrt(det * (1 - det) / ncol(y))                                 # binomial sampling error of det
+  short <- 1 - nb_zero(pm, phi, lib) < det - pmax(2 * se, 0.02)          # shortfalls beyond sampling noise only
   if (any(short)) {
     phi[short] <- max_phi_for_detection(det[short], pm[short], phi[short], lib)
     still <- short & 1 - nb_zero(pm, phi, lib) < det - 1e-6
