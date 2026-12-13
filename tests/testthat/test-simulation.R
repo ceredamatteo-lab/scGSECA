@@ -57,3 +57,36 @@ test_that("the same seed gives the same case", {
   b <- make_sim_case(p_toy, "fc", P = 25, beta = 0.05, gamma = 0.5, fc = 2, n_donor = 2, n_cell = 5, seed = 9, n_sets = 20)
   expect_identical(a, b)
 })
+
+test_that("sim_metrics counts calls correctly", {
+  cs <- list(sets = setNames(vector("list", 10), sprintf("set%04d", 1:10)), altered = sprintf("set%04d", 1:4),
+             direction = setNames(c(1, 1, -1, -1), sprintf("set%04d", 1:4)))
+  p <- setNames(c(1e-4, 1e-4, 1e-4, 0.9, 0.01, rep(0.5, 5)), names(cs$sets))
+  m <- sim_metrics(p, cs, shift = setNames(c(.3, -.2, -.4, .1, rep(0, 6)), names(cs$sets)))
+  expect_equal(m$fpr, 1 / 6); expect_equal(m$power, 3 / 4); expect_equal(m$precision, 3 / 4)
+  expect_equal(m$f1, 3 / 4); expect_equal(m$direction, 2 / 3); expect_equal(m$n_sets, 10)
+})
+test_that("sim_metrics on a null case gives NA power and no direction", {
+  cs <- list(sets = setNames(vector("list", 5), sprintf("set%04d", 1:5)), altered = character(0), direction = numeric(0))
+  m <- sim_metrics(setNames(c(0.01, 0.2, 0.3, 0.6, 0.9), names(cs$sets)), cs)
+  expect_equal(m$fpr, 0.2); expect_true(is.na(m$power)); expect_true(is.na(m$direction))
+})
+test_that("sim_grid has the spec's 1,080 cases per fit", {
+  g <- sim_grid(); expect_equal(nrow(g), 1080)
+  expect_equal(sum(g$study %in% c("null", "sparsity_null")), 200)
+  expect_equal(sum(g$study == "fc" & g$n_donor != 6), 160)
+  expect_false(anyDuplicated(g[, c("study", "P", "beta", "gamma", "fc", "Ds", "fcd", "n_donor", "n_cell", "seed")]) > 0)
+})
+test_that("run_simulation.R appends one row per method and does not repeat on resume", {
+  d <- file.path(tempdir(), "simrun"); dir.create(d, showWarnings = FALSE)
+  saveRDS(p_toy, file.path(d, "toy.rds")); out <- file.path(d, "res.csv"); unlink(out)
+  root <- normalizePath(file.path(testthat::test_path(), "..", ".."))
+  run <- function() system2(file.path(R.home("bin"), "Rscript"),
+    c(file.path(root, "Scripts/simulation/run_simulation.R"), "--params", d, "--dataset", "toy", "--out", out,
+      "--rows", "1:1", "--n-sets", "20", "--cores", "1"), stdout = TRUE, stderr = TRUE)
+  old <- setwd(root); on.exit(setwd(old))
+  run(); run()
+  r <- read.csv(out)
+  expect_equal(nrow(r), 4); expect_setequal(r$method, c("scgseca", "ucell_set", "aucell_set", "fry_mixed"))
+  expect_true(all(r$study == "null"))
+})
