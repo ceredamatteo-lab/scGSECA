@@ -44,6 +44,17 @@ min_mean_for_detection <- function(det, phi, lib) {
   exp((lo + hi) / 2)
 }
 
+# Largest dispersion (between 0.01 and phi) at which an NB with per-million mean pm is detected in a share det.
+max_phi_for_detection <- function(det, pm, phi, lib) {
+  lo <- rep(log(0.01), length(det)); hi <- log(pmax(phi, 0.01))
+  for (i in 1:50) {
+    mid <- (lo + hi) / 2
+    ok <- 1 - nb_zero(pm, exp(mid), lib) >= det
+    lo[ok] <- mid[ok]; hi[!ok] <- mid[!ok]
+  }
+  exp(lo)
+}
+
 fit_sim_params <- function(counts, donor, lengths, calibrate_cells = TRUE) {
   keep <- rownames(counts)[rowSums(counts > 0) >= 3 & rownames(counts) %in% names(lengths)]
   y <- counts[keep, , drop = FALSE]
@@ -59,11 +70,17 @@ fit_sim_params <- function(counts, donor, lengths, calibrate_cells = TRUE) {
   fit <- stats::loess(log(tn$phi[ok]) ~ log(m[ok]), span = 0.5, degree = 1)
   lm <- pmin(pmax(log(m), min(log(m[ok]))), max(log(m[ok])))
   phi <- setNames(pmax(exp(stats::predict(fit, lm)), 0.01), keep)
-  # A gene can be detected no more often than its NB allows: where the fitted mean predicts fewer detections
-  # than observed (common for low-count genes), raise it until the NB alone gives the observed detection rate.
+  # A gene can be detected no more often than its NB allows. Where the fitted NB predicts fewer detections than
+  # observed, first lower that gene's dispersion (keeping its mean, down to 0.01); if even that is short (low-count
+  # genes), raise its mean until the NB alone gives the observed detection rate.
   det <- npos / ncol(y)
-  short <- 1 - nb_zero(m / mean(lib) * 1e6, phi, lib) < det
-  if (any(short)) m[short] <- min_mean_for_detection(det[short], phi[short], lib) * mean(lib) / 1e6
+  pm <- m / mean(lib) * 1e6
+  short <- 1 - nb_zero(pm, phi, lib) < det
+  if (any(short)) {
+    phi[short] <- max_phi_for_detection(det[short], pm[short], phi[short], lib)
+    still <- short & 1 - nb_zero(pm, phi, lib) < det - 1e-6
+    if (any(still)) m[still] <- min_mean_for_detection(det[still], phi[still], lib) * mean(lib) / 1e6
+  }
   mu <- setNames(m / sum(m) * 1e6, keep)                                # composition before dropout
   lib_pre <- lib * sum(m) / colSums(z)                                  # totals before dropout
 

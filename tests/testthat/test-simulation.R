@@ -48,6 +48,17 @@ test_that("low-count genes keep their observed detection rate", {
   sim <- simulate_counts(p, 2, 100, seed = 4)$counts
   expect_lt(abs(mean(rowMeans(sim[low, ] > 0)) - mean(rowMeans(y[low, ] > 0))), 0.05)
 })
+test_that("highly detected overdispersed genes fit without overflow", {
+  set.seed(14); g <- 600; n <- 200
+  mu <- setNames(exp(runif(g, log(50), log(5000))), paste0("g", 1:g))
+  y <- matrix(rnbinom(g * n, mu = rep(mu, n), size = 1 / 0.05), g, dimnames = list(names(mu), paste0("c", 1:n)))
+  y[1:100, ] <- y[1:100, ] * rbinom(100 * n, 1, 0.98) * sample(c(1L, 20L), 100 * n, TRUE, c(0.9, 0.1))   # detected in ~98%, heavy tails
+  p <- fit_sim_params(y, setNames(rep(c("a", "b"), each = 100), colnames(y)), setNames(round(runif(g, 500, 5000)), names(mu)))
+  real_pm <- max(rowMeans(t(t(y) / colSums(y)) * 1e6))
+  expect_true(all(is.finite(p$mu))); expect_lt(max(p$mu), 5 * real_pm)
+  sim <- simulate_counts(p, 2, 100, seed = 5)$counts
+  expect_false(anyNA(sim))
+})
 test_that("truncated_nb stays finite and positive for extreme overdispersion", {
   r <- truncated_nb(c(89, 3.3, 0.58, 346), c(2.1e5, 129, 0.087, 2.8e6))
   expect_true(all(is.finite(r$mu) & r$mu > 0 & is.finite(r$phi) & r$phi >= 0.01))
