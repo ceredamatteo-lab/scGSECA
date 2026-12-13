@@ -79,9 +79,11 @@ test_that("make_sim_case builds within-donor cohorts and disjoint altered sets",
   expect_equal(length(cs$altered), 10); expect_setequal(unique(cs$direction), c(-1, 1))
   expect_true(all(lengths(cs$sets) == 25))
 })
-test_that("too small a pool lowers the number of sets by the spec rule", {
-  cs <- make_sim_case(p_toy, "fc", P = 100, beta = 0.25, gamma = 0.5, fc = 2, n_donor = 2, n_cell = 5, seed = 1)
-  expect_equal(length(cs$sets), min(1000, floor(length(p_toy$pool) / (2 * 0.25 * 0.5 * 100))))
+test_that("altered genes are capped at 10% of the pool by lowering the number of sets", {
+  cs <- make_sim_case(p_toy, "fc", P = 25, beta = 0.25, gamma = 0.5, fc = 2, n_donor = 2, n_cell = 5, seed = 1, n_sets = 200)
+  n <- min(200, floor(0.1 * length(p_toy$pool) / (0.25 * 0.5 * 25)))
+  expect_equal(length(cs$sets), n)
+  expect_lte(length(cs$altered) * round(0.5 * 25), 0.1 * length(p_toy$pool))
 })
 test_that("dispersion at fcd 1 keeps the mean and raises the variance", {
   a <- make_sim_case(p_toy, "dispersion", P = 25, beta = 0.25, gamma = 1, Ds = 10, fcd = 1, n_donor = 1, n_cell = 400, seed = 3, n_sets = 8)
@@ -120,10 +122,11 @@ test_that("sim_metrics on a null case gives NA power and no direction", {
   m <- sim_metrics(setNames(c(0.01, 0.2, 0.3, 0.6, 0.9), names(cs$sets)), cs)
   expect_equal(m$fpr, 0.2); expect_true(is.na(m$power)); expect_true(is.na(m$direction))
 })
-test_that("sim_grid has the spec's 1,080 cases per fit", {
-  g <- sim_grid(); expect_equal(nrow(g), 1080)
+test_that("sim_grid has the 632 cases per fit decided on 2026-12-13", {
+  g <- sim_grid(); expect_equal(nrow(g), 632)
   expect_equal(sum(g$study %in% c("null", "sparsity_null")), 200)
-  expect_equal(sum(g$study == "fc" & g$n_donor != 6), 160)
+  expect_equal(sum(!g$study %in% c("null", "sparsity_null") & g$n_donor != 6), 0)
+  expect_equal(max(g$seed[g$study == "dispersion"]), 4003)
   expect_false(anyDuplicated(g[, c("study", "P", "beta", "gamma", "fc", "Ds", "fcd", "n_donor", "n_cell", "seed")]) > 0)
 })
 test_that("run_simulation.R appends one row per method and does not repeat on resume", {

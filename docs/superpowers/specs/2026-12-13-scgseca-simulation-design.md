@@ -88,8 +88,8 @@ simulated vs real, reported as they come.
 - Main grid: 6 donors, 30 cells per cohort per donor, cohorts Y and X inside every donor.
   Size sweep (nulls and the fold-change study at fc 2 only): donors ∈ {4, 8} × cells per cohort per donor ∈ {15, 50}.
 - 1,000 gene sets of size P ∈ {25, 100} drawn from genes detected in ≥ 10% of the real cells and present in
-  the length table; a fraction β ∈ {0.05, 0.25} altered. Where the pool cannot hold the altered genes
-  disjointly at half its size (β·N·γ·P > pool/2), N is lowered to floor(pool / (2 β γ P)) and β kept;
+  the length table; a fraction β ∈ {0.05, 0.25} altered. Altered genes are capped at 10% of the pool
+  (about GSECA's bulk share): where β·N·γ·P > 0.1·pool, N is lowered to floor(0.1·pool / (β γ P)) and β kept;
   within an altered set a fraction γ ∈ {0.25, 0.5} of genes altered; altered genes are not shared between
   altered sets (as in GSECA's generator).
 - Fold-change study: m = fc ∈ {1.5, 2, 3} (up sets) or 1/fc (down sets) in every cohort-X cell.
@@ -131,3 +131,12 @@ The simulation is descriptive and supplementary. What the paper may claim from i
 
 Code layout under `Scripts/simulation/`; how the loess and logistic fits are coded; caching of fitted
 parameters per dataset; the figure's layout (it follows the existing benchmark figures' style).
+
+## Amendment after the pilot (2026-12-13, decided by Matteo Cereda, before the full run)
+
+The pilot (pancreas, largest case per study) took ~20 min for a 1,000-set case: the full grid needed ~60 h
+(~35 h after the cut rule), over the 24 h budget; and the earlier set cap let altered genes reach half the
+pool (4,150 of 8,293), so every gene's rank moved and unaltered sets were called (dispersion: 55% for
+scGSECA, 100% for UCell). Decision: keep 1,000 sets; cap altered genes at 10% of the pool; non-null studies
+3 seeds; the fold-change size sweep dropped. 632 cases per fit, 1,896 in all (~30 h); budget raised
+accordingly. Nulls keep 10 seeds and the size sweep. Pilot rows are not part of the results.

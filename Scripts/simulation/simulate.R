@@ -51,8 +51,8 @@ make_sim_case <- function(params, study, P, beta, gamma, fc = 1, Ds = 1, fcd = 1
   study <- match.arg(study, STUDIES)
   pool <- params$pool
   if (study %in% c("null", "sparsity_null")) beta <- 0
-  if (beta > 0 && beta * n_sets * gamma * P > length(pool) / 2)
-    n_sets <- floor(length(pool) / (2 * beta * gamma * P))            # spec: N lowered, beta kept
+  if (beta > 0 && beta * n_sets * gamma * P > 0.1 * length(pool))
+    n_sets <- floor(0.1 * length(pool) / (beta * gamma * P))           # altered genes <= 10% of the pool; beta kept
   n_alt <- round(beta * n_sets); n_ag <- round(gamma * P)
   with_seed(seed, {
     alt_genes <- sample(pool, n_alt * n_ag)

@@ -18,8 +18,9 @@ sim_metrics <- function(p, case, shift = NULL) {
              n_altered = length(alt), n_sets = length(case$sets))
 }
 
-# The 1,080 cases of one fit: nulls 200, fold-change 120 (+120 confounded), size sweep 160,
-# dispersion 240 (+240 confounded). Seeds are offset per study so no two studies share one.
+# The 632 cases of one fit (decided 2026-12-13 after the pilot): nulls 200 (10 seeds, main grid + size sweep),
+# fold-change 72 (+72 confounded), dispersion 144 (+144 confounded), 3 seeds each, main grid only.
+# Seeds are offset per study so no two studies share one.
 sim_grid <- function() {
   main <- data.frame(n_donor = 6, n_cell = 30)
   sweep <- expand.grid(n_donor = c(4, 8), n_cell = c(15, 50))
@@ -33,8 +34,7 @@ sim_grid <- function() {
   fcg <- merge(pbg, data.frame(fc = c(1.5, 2, 3), Ds = 1, fcd = 1))
   dsg <- merge(pbg, merge(data.frame(fc = 1, Ds = c(1.5, 3, 10)), data.frame(fcd = c(1, 1.25))))
   g <- rbind(mk("null", nul, rbind(main, sweep), 1:10, 1000), mk("sparsity_null", nul, rbind(main, sweep), 1:10, 2000),
-             mk("fc", fcg, main, 1:5, 3000), mk("fc_confounded", fcg, main, 1:5, 5000),
-             mk("fc", merge(pbg, data.frame(fc = 2, Ds = 1, fcd = 1)), sweep, 1:5, 7000),
-             mk("dispersion", dsg, main, 1:5, 4000), mk("dispersion_confounded", dsg, main, 1:5, 6000))
+             mk("fc", fcg, main, 1:3, 3000), mk("fc_confounded", fcg, main, 1:3, 5000),
+             mk("dispersion", dsg, main, 1:3, 4000), mk("dispersion_confounded", dsg, main, 1:3, 6000))
   g[, c("study", "P", "beta", "gamma", "fc", "Ds", "fcd", "n_donor", "n_cell", "seed")]
 }
