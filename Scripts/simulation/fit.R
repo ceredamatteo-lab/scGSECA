@@ -23,12 +23,13 @@ nb_zero <- function(mu, phi, lib) {
 }
 
 # Mean and dispersion of an NB from the mean and variance of its positive values (zero-truncated moments).
-truncated_nb <- function(mpos, vpos, iter = 50) {
-  phi <- pmax((vpos - mpos) / mpos^2, 0.01); mu <- mpos
+# Bounded and damped so very overdispersed genes converge: 0.01 <= phi <= 100, mu >= 0.1% of the positive mean.
+truncated_nb <- function(mpos, vpos, iter = 100) {
+  phi <- pmin(pmax((vpos - mpos) / mpos^2, 0.01), 100); mu <- mpos
   for (i in seq_len(iter)) {
     p0 <- (1 + phi * mu)^(-1 / phi)
-    mu <- mpos * (1 - p0)
-    phi <- pmax(((vpos + mpos^2) * (1 - p0) - mu) / mu^2 - 1, 0.01)
+    mu <- (mu + pmax(mpos * (1 - p0), 1e-3 * mpos)) / 2
+    phi <- (phi + pmin(pmax(((vpos + mpos^2) * (1 - p0) - mu) / mu^2 - 1, 0.01), 100)) / 2
   }
   list(mu = mu, phi = phi)
 }

@@ -39,6 +39,10 @@ test_that("cell capture spread and centre are matched to the real detected-gene 
   expect_gt(p$tau, 0)
 })
 
+test_that("truncated_nb stays finite and positive for extreme overdispersion", {
+  r <- truncated_nb(c(89, 3.3, 0.58, 346), c(2.1e5, 129, 0.087, 2.8e6))
+  expect_true(all(is.finite(r$mu) & r$mu > 0 & is.finite(r$phi) & r$phi >= 0.01))
+})
 test_that("drop_prob falls with mean", {
   expect_true(drop_prob(1, c(k = 2, x0 = 1)) > drop_prob(100, c(k = 2, x0 = 1)))
 })
