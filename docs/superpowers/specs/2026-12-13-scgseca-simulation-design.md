@@ -140,3 +140,25 @@ pool (4,150 of 8,293), so every gene's rank moved and unaltered sets were called
 scGSECA, 100% for UCell). Decision: keep 1,000 sets; cap altered genes at 10% of the pool; non-null studies
 3 seeds; the fold-change size sweep dropped. 632 cases per fit, 1,896 in all (~30 h); budget raised
 accordingly. Nulls keep 10 seeds and the size sweep. Pilot rows are not part of the results.
+
+## Results (recorded 2026-12-16, after the full run; nothing above was changed)
+
+Full grid: 7,584 rows (3 datasets × 632 cases × 4 methods), 0 duplicates, 0 missing fpr.
+Outputs on cgb-tower in `Results/simulation/` (results.csv, summary.md, params/, realism.csv) and in
+`Claude outputs/2026-12-11_scgseca-figures/simulation/` on Matteo's Mac; regenerable with
+`run_simulation.R` from the fitted params and the per-study seeds.
+
+Pre-stated reading:
+1. Calibration holds. scGSECA mean type I error 0.045–0.047 (null) and 0.048–0.051 (20 % sparsity shift).
+   fry (pseudobulk) is anti-conservative: 0.11–0.12 null, 0.26–0.97 under the sparsity shift.
+2. Heterogeneity claim fails. Dispersion power margin over max(UCell, AUCell): GBM −0.236, Lawlor +0.049,
+   pancreas −0.027 (needs ≥ +0.10 in all three). Not to be claimed.
+3. Fold change (descriptive): scGSECA power comparable to UCell/AUCell (pancreas higher, Lawlor lower).
+
+Limitation found (not pre-stated, reported as found): the sign of `shift` (mean class, class 0 counted)
+follows detection rate. Right direction in 0.95–0.98 of called sets without the sparsity shift, but in
+0.58 (GBM), 0.22 (Lawlor), 0.58 (pancreas) with it. Check case (pancreas, fc 2, seed 5001): with the shift
+every set's mean shift falls by about 0.2 (unaltered −0.01 → −0.21; up-regulated +0.09 → −0.12), because
+cohort X's mean class drops 0.79 → 0.66. The test is calibrated; only the reported direction is confounded.
+A detection-adjusted direction (e.g. shift among expressed genes only, or shift minus the median shift of
+all sets) is the obvious fix and would need its own test before use.
