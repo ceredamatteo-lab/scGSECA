@@ -54,7 +54,7 @@ def make(results_csv, realism_csv, out_dir):
     b.set_xticks([0, 1]); b.set_xticklabels(["null", "sparsity null\n(X detects 20% fewer genes)"])
     b.set_ylabel("type I error (p ≤ 0.05)"); b.set_title("Calibration, with and without the sparsity shift", loc="left")
     b.legend(handles=[plt.Line2D([], [], color=col, marker="o", ls="none", ms=4, label=lab) for _, lab, col in M], loc="upper left")
-    b.text(1.02, 0.075, "0.075", transform=b.get_yaxis_transform(), fontsize=6, va="center", color="#777777")
+    b.text(1.02, 0.075, "0.075", transform=b.get_yaxis_transform(), fontsize=7, va="center", color="#777777")
 
     for ax, study, xcol, keep, title, xl in [
         (c, "fc", "fc", lambda x: x[x.n_donor == 6], "Fold change", "fold change"),
@@ -66,7 +66,8 @@ def make(results_csv, realism_csv, out_dir):
                 ax.plot(s.index, s.values, color=col, ls=ls, marker="o", ms=3, lw=1)
         ax.set_xlabel(xl); ax.set_ylabel("power (FDR ≤ 0.05)"); ax.set_ylim(-0.02, 1.02); ax.set_title(title, loc="left")
         ax.legend(handles=[plt.Line2D([], [], color="#555555", ls="-", label="no sparsity shift"),
-                           plt.Line2D([], [], color="#555555", ls="--", label="with sparsity shift")], loc="upper left")
+                           plt.Line2D([], [], color="#555555", ls="--", label="with sparsity shift")],
+                  loc="lower right" if study == "fc" else "upper left")
     for ax, l in zip([a, b, c, d], "abcd"):
         ax.text(-0.16, 1.1, l, transform=ax.transAxes, fontsize=10, fontweight="bold", va="bottom")
     out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
