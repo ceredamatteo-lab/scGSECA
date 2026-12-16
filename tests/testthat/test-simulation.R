@@ -142,3 +142,16 @@ test_that("run_simulation.R appends one row per method and does not repeat on re
   expect_equal(nrow(r), 4); expect_setequal(r$method, c("scgseca", "ucell_set", "aucell_set", "fry_mixed"))
   expect_true(all(r$study == "null"))
 })
+
+test_that("sim_metrics gives F1 = 0, not NA, when a method calls nothing", {
+  sets <- list(a = "g1", b = "g2", c = "g3")
+  case <- list(sets = sets, altered = "a", direction = c(a = 1))
+  m <- sim_metrics(c(a = 0.9, b = 0.9, c = 0.9), case)
+  expect_equal(m$power, 0)
+  expect_equal(m$f1, 0)
+})
+
+test_that("fill_f1 restores F1 = 0 on stored rows with power 0 and no calls", {
+  r <- data.frame(power = c(0, 0.5, NA), f1 = c(NA, NA, NA))
+  expect_equal(fill_f1(r)$f1, c(0, NA, NA))
+})

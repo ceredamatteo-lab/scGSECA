@@ -6,7 +6,8 @@
 #    aucell_set) >= 0.10, averaged over the grid, in every dataset.
 # 3. Fold-change power, F1 and direction are reported as they come.
 args <- commandArgs(trailingOnly = TRUE)
-r <- utils::read.csv(args[1]); out <- args[2]
+source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))), "metrics.R"))
+r <- fill_f1(utils::read.csv(args[1])); out <- args[2]
 fmt <- function(x) ifelse(is.na(x), "–", sprintf("%.3f", x))
 md <- function(df) paste(c(paste("|", paste(names(df), collapse = " | "), "|"), paste(rep("|---", ncol(df)), collapse = ""),
                            apply(df, 1, function(z) paste("|", paste(z, collapse = " | "), "|"))), collapse = "\n")

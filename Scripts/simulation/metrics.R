@@ -2,13 +2,17 @@
 
 # fpr: unaltered sets with p <= 0.05 (nominal). Calls: BH FDR <= 0.05 over all sets.
 # direction: among called altered sets, the share whose shift sign matches the set's direction (when shift given).
+# Rows written before F1 = 0 was defined for no true calls: power 0 means F1 0.
+fill_f1 <- function(r) { r$f1[is.na(r$f1) & !is.na(r$power) & r$power == 0] <- 0; r }
+
 sim_metrics <- function(p, case, shift = NULL) {
   alt <- case$altered; nul <- setdiff(names(case$sets), alt)
   called <- stats::p.adjust(p[names(case$sets)], "BH") <= 0.05
   tp <- sum(called[alt]); fp <- sum(called[nul])
   power <- if (length(alt)) tp / length(alt) else NA_real_
   precision <- if (tp + fp > 0) tp / (tp + fp) else NA_real_
-  f1 <- if (is.na(power) || is.na(precision)) NA_real_ else if (power + precision == 0) 0 else 2 * power * precision / (power + precision)
+  # F1 = 2TP / (2TP + FP + FN); 0 when nothing true is called, NA only without altered sets
+  f1 <- if (length(alt)) 2 * tp / (2 * tp + fp + (length(alt) - tp)) else NA_real_
   direction <- NA_real_
   if (!is.null(shift) && tp > 0) {
     hit <- alt[called[alt]]
