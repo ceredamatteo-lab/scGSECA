@@ -153,7 +153,17 @@ Pre-stated reading:
    fry (pseudobulk) is anti-conservative: 0.11–0.12 null, 0.26–0.97 under the sparsity shift.
 2. Heterogeneity claim fails. Dispersion power margin over max(UCell, AUCell): GBM −0.236, Lawlor +0.049,
    pancreas −0.027 (needs ≥ +0.10 in all three). Not to be claimed.
-3. Fold change (descriptive): scGSECA power comparable to UCell/AUCell (pancreas higher, Lawlor lower).
+3. Fold change (descriptive): scGSECA power is at or below UCell's in every dataset. Main grid, no sparsity
+   shift, fc 1.5 / 2 / 3: scGSECA pancreas 0.26 / 0.57 / 0.74 vs UCell 0.35 / 0.62 / 0.75; GBM 0.13 / 0.37 / 0.58
+   vs 0.16 / 0.38 / 0.65; Lawlor 0.20 / 0.31 / 0.42 vs 0.37 / 0.56 / 0.60.
+   (Corrected 2026-12-16: the first summary dropped the 2,121 cases in which a method called nothing, because
+   F1 was NA there, which inflated power at low fold change. F1 is now 0 when nothing true is called.
+   Verdicts 1 and 2 and the figure were not affected.)
+
+Notes on the design as run: the 10 % cap on altered genes lowers the total number of sets, not only the
+altered ones, so a case holds between 48 and 1,000 sets (12 to 196 altered) by dataset, P, β and γ; the same
+three seeds are reused across the grid cells of a study, so cells are not independent replicates; direction is
+the mean over cases of each case's share, unweighted by the number of calls.
 
 Limitation found (not pre-stated, reported as found): the sign of `shift` (mean class, class 0 counted)
 follows detection rate. Right direction in 0.95–0.98 of called sets without the sparsity shift, but in
