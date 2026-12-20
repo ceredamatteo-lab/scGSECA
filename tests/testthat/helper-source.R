@@ -2,7 +2,7 @@
 # testthat runs helpers with the working directory set to tests/testthat.
 local({
   root <- normalizePath(file.path(testthat::test_path(), "..", ".."))
-  files <- c("Scripts/R/sc_classes.R", "Scripts/R/sc_score.R", "Scripts/R/sc_gseca.R", "Scripts/R/sc_ecmap.R", "Scripts/R/contrasts.R",
+  files <- c("Scripts/R/sc_classes.R", "Scripts/R/sc_mixture.R", "Scripts/R/sc_score.R", "Scripts/R/sc_gseca.R", "Scripts/R/sc_ecmap.R", "Scripts/R/contrasts.R",
              "Scripts/benchmark/implant.R", "Scripts/benchmark/methods.R",
              "Scripts/benchmark/datasets.R", "Scripts/benchmark/decide.R",
              "Scripts/applications/app_helpers.R",
