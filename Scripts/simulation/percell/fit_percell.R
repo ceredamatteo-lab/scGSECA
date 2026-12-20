@@ -1,7 +1,7 @@
 # Per-cell study (spec 2026-12-20): fits on real cells that feed the simulator.
 #   cells  one row per real cell: donor, type, NE fraction nu, unimodal/bimodal call and mixture
 #          parameters on the log2 TPM scale (bimodal: mu1 s1 mu2 s2 lambda; all: mu s of expressed values)
-#   q, n   type x gene: share of the type's bimodal cells in which the gene is HE, and share of the
+#   q, n   type x gene: share of the type's bimodal cells expressing the gene in which it is HE, and share of the
 #          type's cells in which it is NE, each with a 0.5 pseudo-count
 #   pool   genes with TPM >= 1 in >= 10 % of cells; ref_mu1 median mu1 of bimodal cells
 
@@ -17,7 +17,7 @@ fit_percell <- function(tpm, donor, type, cores = 1, nboot = 10, seed = 1) {
   types <- sort(unique(tab$type))
   q <- t(sapply(types, function(t) {
     b <- tab$cell[tab$type == t & tab$bimodal]
-    (rowSums(k[, b, drop = FALSE] >= 3L) + 0.5) / (length(b) + 1)
+    (rowSums(k[, b, drop = FALSE] >= 3L) + 0.5) / (rowSums(k[, b, drop = FALSE] > 0L) + 1)   # among expressed
   }))
   n <- t(sapply(types, function(t) {
     a <- tab$cell[tab$type == t]
