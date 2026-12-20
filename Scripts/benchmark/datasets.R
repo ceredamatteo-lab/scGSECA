@@ -36,47 +36,49 @@ need_columns <- function(meta, cols, what) {
          "; columns present: ", paste(names(meta), collapse = ", "))
 }
 
-parse_pancreas <- function(data_dir) {
+parse_pancreas <- function(data_dir, all_types = FALSE) {
   meta <- read_series_matrix(file.path(data_dir, "gse81547", "series_matrix.txt.gz"))
   need_columns(meta, c("!Sample_title", "!Sample_geo_accession", "inferred_cell_type"), "GSE81547 metadata")
-  keep <- meta$inferred_cell_type == "alpha"
+  keep <- if (all_types) rep(TRUE, nrow(meta)) else meta$inferred_cell_type == "alpha"
   files <- list.files(file.path(data_dir, "gse81547", "raw"), pattern = "\\.csv\\.gz$", full.names = TRUE)
   gsm <- sub("_.*", "", basename(files))
   files <- files[match(meta$`!Sample_geo_accession`[keep], gsm)]
-  if (anyNA(files)) stop("load_dataset: missing per-cell files for ", sum(is.na(files)), " alpha cells")
+  if (anyNA(files)) stop("load_dataset: missing per-cell files for ", sum(is.na(files)), " cells")
   cols <- lapply(files, function(f) utils::read.delim(gzfile(f), header = FALSE, row.names = 1)[, 1])
   genes <- rownames(utils::read.delim(gzfile(files[1]), header = FALSE, row.names = 1))
   counts <- do.call(cbind, cols); dimnames(counts) <- list(genes, meta$`!Sample_geo_accession`[keep])
   donor <- setNames(sub("_cell[0-9]+$", "", meta$`!Sample_title`[keep]), colnames(counts))
-  list(counts = counts, donor = donor)
+  list(counts = counts, donor = donor, type = setNames(meta$inferred_cell_type[keep], colnames(counts)))
 }
 
-parse_gbm <- function(data_dir) {
+parse_gbm <- function(data_dir, all_types = FALSE) {
   meta <- read_series_matrix(file.path(data_dir, "gse84465", "series_matrix.txt.gz"))
   need_columns(meta, c("plate id", "well", "patient id", "cell type"), "GSE84465 metadata")
   counts <- as.matrix(utils::read.table(gzfile(file.path(data_dir, "gse84465", "GBM_All_data.csv.gz")),
                                         header = TRUE, check.names = FALSE))
   cell <- paste(meta$`plate id`, meta$well, sep = ".")
   type <- names(sort(table(meta$`cell type`), decreasing = TRUE))[1]
-  message("load_dataset: gbm uses the most frequent cell type, ", type)
-  keep <- meta$`cell type` == type & cell %in% colnames(counts)
+  if (!all_types) message("load_dataset: gbm uses the most frequent cell type, ", type)
+  keep <- (all_types | meta$`cell type` == type) & cell %in% colnames(counts)
   counts <- counts[, cell[keep]]
-  list(counts = counts, donor = setNames(meta$`patient id`[keep], cell[keep]))
+  list(counts = counts, donor = setNames(meta$`patient id`[keep], cell[keep]),
+       type = setNames(meta$`cell type`[keep], cell[keep]))
 }
 
-parse_lawlor <- function(data_dir) {
+parse_lawlor <- function(data_dir, all_types = FALSE) {
   meta <- read_series_matrix(file.path(data_dir, "gse86469", "GSE86469_series_matrix.txt.gz"))
   need_columns(meta, c("!Sample_title", "cell type", "islet unos id"), "GSE86469 metadata")
   x <- utils::read.csv(gzfile(file.path(data_dir, "gse86469",
          "GSE86469_GEO.islet.single.cell.processed.data.RSEM.raw.expected.counts.csv.gz")),
          row.names = 1, check.names = FALSE)
-  keep <- meta$`cell type` == "Beta" & meta$`!Sample_title` %in% colnames(x)
+  keep <- (all_types | meta$`cell type` == "Beta") & meta$`!Sample_title` %in% colnames(x)
   cells <- meta$`!Sample_title`[keep]
   map <- readRDS(LENGTH_TABLE)
   sym <- map$gene_name[match(rownames(x), map$gene_id_ensg)]
   ok <- !is.na(sym)
   counts <- rowsum(round(as.matrix(x[ok, cells, drop = FALSE])), sym[ok])
-  list(counts = counts, donor = setNames(meta$`islet unos id`[keep], cells))
+  list(counts = counts, donor = setNames(meta$`islet unos id`[keep], cells),
+       type = setNames(meta$`cell type`[keep], cells))
 }
 
 load_dataset <- function(name, data_dir = Sys.getenv("SCGSECA_BENCH_DATA", "~/data"), min_cells = 20) {
@@ -104,5 +106,34 @@ load_dataset <- function(name, data_dir = Sys.getenv("SCGSECA_BENCH_DATA", "~/da
   }
   message("load_dataset: ", name, ", ", nrow(d$counts), " genes; cells per donor: ",
           paste(sprintf("%s %d", names(table(d$donor)), table(d$donor)), collapse = ", "))
+  d
+}
+
+# Per-cell study (spec 2026-12-20): every annotated cell type, as TPM.
+# Types with fewer than min_type cells are dropped; names stay aligned with the TPM columns.
+keep_types <- function(d, min_type = 30) {
+  n <- table(d$type)
+  keep <- d$type[colnames(d$tpm)] %in% names(n)[n >= min_type]
+  cells <- colnames(d$tpm)[keep]
+  list(tpm = d$tpm[, cells, drop = FALSE], donor = d$donor[cells], type = d$type[cells])
+}
+
+load_dataset_typed <- function(name, data_dir = Sys.getenv("SCGSECA_BENCH_DATA", "~/data"), min_type = 30) {
+  cache <- file.path(data_dir, paste0(name, "_typed.rds"))
+  if (file.exists(cache)) {
+    d <- readRDS(cache)
+  } else {
+    d <- switch(name, pancreas = parse_pancreas(data_dir, TRUE), gbm = parse_gbm(data_dir, TRUE),
+                lawlor = parse_lawlor(data_dir, TRUE), stop("load_dataset_typed: unknown dataset ", name))
+    map <- readRDS(LENGTH_TABLE)
+    map <- map[!duplicated(map$gene_name) & !is.na(map$length), ]
+    genes <- intersect(rownames(d$counts), map$gene_name)
+    lengths <- setNames(map$length[match(genes, map$gene_name)], genes)
+    d <- list(tpm = to_tpm(d$counts[genes, , drop = FALSE], lengths), donor = d$donor, type = d$type)
+    saveRDS(d, cache)
+  }
+  d <- keep_types(d, min_type)
+  message("load_dataset_typed: ", name, ", ", nrow(d$tpm), " genes, ", ncol(d$tpm), " cells; types: ",
+          paste(sprintf("%s %d", names(table(d$type)), table(d$type)), collapse = ", "))
   d
 }
