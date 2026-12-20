@@ -6,7 +6,8 @@ local({
              "Scripts/benchmark/implant.R", "Scripts/benchmark/methods.R",
              "Scripts/benchmark/datasets.R", "Scripts/benchmark/decide.R",
              "Scripts/applications/app_helpers.R",
-             "Scripts/simulation/fit.R", "Scripts/simulation/simulate.R", "Scripts/simulation/metrics.R")
+             "Scripts/simulation/fit.R", "Scripts/simulation/simulate.R", "Scripts/simulation/metrics.R",
+             "Scripts/simulation/percell/fit_percell.R", "Scripts/simulation/percell/simulate_percell.R")
   for (f in file.path(root, files)) if (file.exists(f)) sys.source(f, envir = globalenv())
 })
 
