@@ -111,7 +111,8 @@ load_dataset <- function(name, data_dir = Sys.getenv("SCGSECA_BENCH_DATA", "~/da
 
 # Per-cell study (spec 2026-12-20): every annotated cell type, as TPM.
 # Types with fewer than min_type cells are dropped; names stay aligned with the TPM columns.
-keep_types <- function(d, min_type = 30) {
+keep_types <- function(d, min_type = 30, drop = c("unsure", "unknown", "none")) {
+  d$type[tolower(d$type) %in% drop] <- NA                      # labels that are not cell types
   n <- table(d$type)
   keep <- d$type[colnames(d$tpm)] %in% names(n)[n >= min_type]
   cells <- colnames(d$tpm)[keep]

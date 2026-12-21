@@ -9,3 +9,10 @@ test_that("keep_types drops types under min_type and keeps names aligned", {
   expect_identical(names(k$donor), colnames(k$tpm))
   expect_identical(names(k$type), colnames(k$tpm))
 })
+
+test_that("keep_types drops labels that are not cell types", {
+  cells <- paste0("c", 1:80)
+  d <- list(tpm = matrix(1, 2, 80, dimnames = list(c("g1", "g2"), cells)), donor = setNames(rep("a", 80), cells),
+            type = setNames(rep(c("alpha", "unsure"), each = 40), cells))
+  expect_setequal(unique(keep_types(d)$type), "alpha")
+})

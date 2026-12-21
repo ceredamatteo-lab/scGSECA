@@ -30,8 +30,14 @@ classes_mixtools_cell <- function(v, ref_mu1, nboot = 10, seed = 1) {
     if (bim) mus <- colMeans(mm[votes, , drop = FALSE])
   }
   if (!bim) { k[ex] <- if (mean(x) < ref_mu1) 1L else 2L; return(list(k = k, bimodal = FALSE)) }
-  invisible(utils::capture.output(f <- fit(x, mus)))
-  if (is.null(f)) stop("classes_mixtools_cell: final fit failed")
+  # the final fit keeps the best of six starts by log-likelihood (the vote's means and five random starts),
+  # as EM is ordinarily used: a single random start can stop at a worse local optimum
+  fits <- list()
+  invisible(utils::capture.output(fits[[1]] <- fit(x, mus)))
+  for (r in 1:5) { set.seed(seed + 100 + r); invisible(utils::capture.output(fits[[r + 1]] <- fit(x))) }
+  fits <- Filter(Negate(is.null), fits)
+  if (!length(fits)) stop("classes_mixtools_cell: final fit failed")
+  f <- fits[[which.max(vapply(fits, `[[`, numeric(1), "loglik"))]]
   cl <- rep(2L, length(x))
   cl[f$post[, 1] >= POSTERIOR_CUTOFF] <- 1L
   cl[f$post[, 2] >= POSTERIOR_CUTOFF] <- 3L
