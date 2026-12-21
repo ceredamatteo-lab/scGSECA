@@ -62,3 +62,11 @@ test_that("classes_mixture keeps dimnames and fit_cell reports parameters", {
   p <- fit_cell(m[, "a"])
   expect_true(p$bimodal); expect_lt(abs(p$mu2 - 7), 0.15); expect_equal(p$nu, 0)
 })
+
+test_that("best_em2 keeps the highest log-likelihood over the vote start and the fixed starts", {
+  set.seed(7); x <- c(rnorm(1500, 1, .4), rnorm(900, 3, .5), rnorm(1200, 6.5, .8))   # three humps: several optima
+  b <- best_em2(x, c(1, 3))
+  lls <- vapply(c(list(c(1, 3)), lapply(STARTS, function(s) quantile(x, s, names = FALSE))), function(m) em2(x, m)$loglik, 1)
+  expect_equal(b$loglik, max(lls))
+  expect_gte(b$loglik, em2(x, c(1, 3))$loglik)
+})

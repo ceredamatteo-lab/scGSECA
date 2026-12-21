@@ -6,7 +6,8 @@
 #   (iii) EM is deterministic (quantile starts, seeded bootstraps); a failed fit is an error.
 # Kept: unimodal/bimodal by majority over nboot bootstrap rounds; a two-component fit counts only if
 # m1 + s1 < m2 and both lambda > 0.1 (at most 10 starts per round); the final fit starts from the
-# vote's mean m1, m2; posterior cut-off 0.8; HE split at its quartiles.
+# vote's mean m1, m2 (and keeps the best log-likelihood over that and the fixed starts); posterior cut-off 0.8;
+# HE split at its quartiles.
 # Classes: 0 NE (TPM < 1), 1 LE, 2 ME, 3..6 HE1..HE4.
 
 NE_TPM <- 1
@@ -16,7 +17,7 @@ STARTS <- list(c(.25, .75), c(.2, .8), c(.3, .7), c(.15, .85), c(.35, .65),
                c(.1, .9), c(.4, .6), c(.2, .7), c(.3, .8), c(.1, .6))
 
 # Two-component Gaussian EM on x, started at means `mu` (sd from the pooled spread).
-em2 <- function(x, mu = stats::quantile(x, c(.25, .75), names = FALSE), iter = 500, tol = 1e-8) {
+em2 <- function(x, mu = stats::quantile(x, c(.25, .75), names = FALSE), iter = 2000, tol = 1e-8) {
   n <- length(x); s <- rep(max(stats::sd(x) / 2, 1e-2), 2); lam <- c(.5, .5); mu <- sort(mu)
   ll_old <- -Inf
   for (i in seq_len(iter)) {
@@ -27,13 +28,21 @@ em2 <- function(x, mu = stats::quantile(x, c(.25, .75), names = FALSE), iter = 5
     lam <- nk / n
     mu <- colSums(post * x) / nk
     s <- sqrt(pmax(colSums(post * (x - rep(mu, each = n))^2) / nk, 1e-4))
-    if (abs(ll - ll_old) < tol * abs(ll)) break
+    if (abs(ll - ll_old) < tol) break               # absolute, as mixtools::normalmixEM(epsilon = 1e-8)
     ll_old <- ll
   }
   d <- cbind(lam[1] * stats::dnorm(x, mu[1], s[1]), lam[2] * stats::dnorm(x, mu[2], s[2]))
   tot <- pmax(rowSums(d), .Machine$double.xmin)
   o <- order(mu)
   list(mu = mu[o], sigma = s[o], lambda = lam[o], loglik = sum(log(tot)), post = (d / tot)[, o, drop = FALSE])
+}
+
+# The final fit: the best log-likelihood over the vote's means and the fixed quantile starts
+# (a single start can stop at a worse local optimum, which moves the whole LE/HE split).
+best_em2 <- function(x, mu) {
+  starts <- c(list(mu), lapply(STARTS, function(s) stats::quantile(x, s, names = FALSE)))
+  fits <- lapply(starts, function(m) em2(x, m))
+  fits[[which.max(vapply(fits, `[[`, numeric(1), "loglik"))]]
 }
 
 bic1 <- function(x) {
@@ -65,7 +74,7 @@ fit_cell <- function(v, nboot = 10, seed = 1) {
               s2 = NA_real_, lambda = NA_real_, mu = if (length(x)) mean(x) else NA_real_,
               s = if (length(x) > 1) stats::sd(x) else NA_real_)
   if (call$bimodal) {
-    f <- em2(x, call$mu)
+    f <- best_em2(x, call$mu)
     out[c("mu1", "s1", "mu2", "s2", "lambda")] <- list(f$mu[1], f$sigma[1], f$mu[2], f$sigma[2], f$lambda[1])
   }
   out
@@ -76,7 +85,7 @@ classes_mixture_cell <- function(v, ref_mu1, nboot = 10, seed = 1) {
   ex <- which(v >= NE_TPM); if (!length(ex)) return(k)
   x <- log2(v[ex]); call <- cell_call(x, nboot, seed)
   if (!call$bimodal) { k[ex] <- if (mean(x) < ref_mu1) 1L else 2L; return(k) }
-  f <- em2(x, call$mu)
+  f <- best_em2(x, call$mu)
   cl <- rep(2L, length(x))                        # legacy assignToComp2, in its order
   cl[f$post[, 1] >= POSTERIOR_CUTOFF] <- 1L
   cl[f$post[, 2] >= POSTERIOR_CUTOFF] <- 3L
