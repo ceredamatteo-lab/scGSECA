@@ -68,29 +68,34 @@ cell_call <- function(x, nboot = 10, seed = 1) {
   list(bimodal = bim, mu = if (bim) colMeans(mus[votes, , drop = FALSE]) else c(NA_real_, NA_real_))
 }
 
-fit_cell <- function(v, nboot = 10, seed = 1) {
-  x <- log2(v[v >= NE_TPM]); call <- cell_call(x, nboot, seed)
-  out <- list(nu = mean(v < NE_TPM), bimodal = call$bimodal, mu1 = NA_real_, s1 = NA_real_, mu2 = NA_real_,
+# One per-cell fit: the unimodal/bimodal call, the parameters (log2 TPM scale), and for each gene the
+# posterior of the high component (NA where the gene is NE or the cell is unimodal).
+mixture_cell <- function(v, nboot = 10, seed = 1) {
+  ex <- which(v >= NE_TPM); x <- log2(v[ex]); call <- cell_call(x, nboot, seed)
+  par <- list(nu = mean(v < NE_TPM), bimodal = call$bimodal, mu1 = NA_real_, s1 = NA_real_, mu2 = NA_real_,
               s2 = NA_real_, lambda = NA_real_, mu = if (length(x)) mean(x) else NA_real_,
               s = if (length(x) > 1) stats::sd(x) else NA_real_)
+  p_he <- setNames(rep(NA_real_, length(v)), names(v)); post <- NULL
   if (call$bimodal) {
     f <- best_em2(x, call$mu)
-    out[c("mu1", "s1", "mu2", "s2", "lambda")] <- list(f$mu[1], f$sigma[1], f$mu[2], f$sigma[2], f$lambda[1])
+    par[c("mu1", "s1", "mu2", "s2", "lambda")] <- list(f$mu[1], f$sigma[1], f$mu[2], f$sigma[2], f$lambda[1])
+    p_he[ex] <- f$post[, 2]; post <- f$post
   }
-  out
+  list(par = par, p_he = p_he, post = post, ex = ex, x = x)
 }
 
-classes_mixture_cell <- function(v, ref_mu1, nboot = 10, seed = 1) {
+fit_cell <- function(v, nboot = 10, seed = 1) mixture_cell(v, nboot, seed)$par
+
+# Classes from a fit: the legacy rule for bimodal cells, LE/ME by ref_mu1 for unimodal cells.
+classes_from_fit <- function(m, v, ref_mu1) {
   k <- setNames(integer(length(v)), names(v))
-  ex <- which(v >= NE_TPM); if (!length(ex)) return(k)
-  x <- log2(v[ex]); call <- cell_call(x, nboot, seed)
-  if (!call$bimodal) { k[ex] <- if (mean(x) < ref_mu1) 1L else 2L; return(k) }
-  f <- best_em2(x, call$mu)
+  ex <- m$ex; x <- m$x; if (!length(ex)) return(k)
+  if (!m$par$bimodal) { k[ex] <- if (mean(x) < ref_mu1) 1L else 2L; return(k) }
   cl <- rep(2L, length(x))                        # legacy assignToComp2, in its order
-  cl[f$post[, 1] >= POSTERIOR_CUTOFF] <- 1L
-  cl[f$post[, 2] >= POSTERIOR_CUTOFF] <- 3L
-  cl[x < f$mu[1]] <- 1L
-  cl[x > f$mu[2]] <- 3L
+  cl[m$post[, 1] >= POSTERIOR_CUTOFF] <- 1L
+  cl[m$post[, 2] >= POSTERIOR_CUTOFF] <- 3L
+  cl[x < m$par$mu1] <- 1L
+  cl[x > m$par$mu2] <- 3L
   he <- cl == 3L
   if (any(he)) {
     q <- stats::quantile(x[he], c(.25, .5, .75), names = FALSE)
@@ -98,6 +103,23 @@ classes_mixture_cell <- function(v, ref_mu1, nboot = 10, seed = 1) {
   }
   k[ex] <- cl
   k
+}
+
+classes_mixture_cell <- function(v, ref_mu1, nboot = 10, seed = 1) classes_from_fit(mixture_cell(v, nboot, seed), v, ref_mu1)
+
+# Normal parameters (mean, sd) whose truncation below 0 has mean m and sd s: the per-cell fits are made on
+# values >= log2(1) = 0, so the fitted moments are those of a truncated distribution.
+detrunc <- function(m, s) {
+  mom <- function(p) {
+    a <- (0 - p[1]) / p[2]; z <- max(1 - stats::pnorm(a), 1e-300); lam <- stats::dnorm(a) / z
+    c(p[1] + p[2] * lam, p[2] * sqrt(max(1 + a * lam - lam^2, 1e-12)))
+  }
+  if (m / s > 6) return(c(m, s))
+  o <- stats::optim(c(m, s), function(p) if (p[2] <= 0) 1e10 else sum((mom(p) - c(m, s))^2),
+                    control = list(reltol = 1e-14, maxit = 5000))
+  if (o$value > 1e-8) o <- stats::optim(o$par, function(p) if (p[2] <= 0) 1e10 else sum((mom(p) - c(m, s))^2),
+                                        method = "BFGS", control = list(reltol = 1e-14, maxit = 5000))
+  o$par
 }
 
 classes_mixture <- function(tpm, ref_mu1, cores = 1, nboot = 10, seed = 1) {

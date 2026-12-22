@@ -70,3 +70,23 @@ test_that("best_em2 keeps the highest log-likelihood over the vote start and the
   expect_equal(b$loglik, max(lls))
   expect_gte(b$loglik, em2(x, c(1, 3))$loglik)
 })
+
+test_that("mixture_cell gives the classes, parameters and posteriors of one fit", {
+  x <- two(); v <- setNames(c(2^x, rep(0.5, 100)), paste0("g", seq_len(length(x) + 100)))
+  m <- mixture_cell(v)
+  expect_identical(classes_from_fit(m, v, ref_mu1 = 1), classes_mixture_cell(v, ref_mu1 = 1))
+  expect_equal(m$par, fit_cell(v))
+  expect_true(all(is.na(m$p_he[5001:5100])))
+  expect_true(all(m$p_he[1:5000] >= 0 & m$p_he[1:5000] <= 1))
+  expect_lt(abs(mean(m$p_he[1:5000]) - 0.4), 0.02)          # the high component's weight
+})
+
+test_that("detrunc gives parameters whose normal truncated at 0 has the fitted mean and sd", {
+  for (p in list(c(1.5, 0.9), c(2.7, 1.4), c(0.8, 0.7))) {
+    d <- detrunc(p[1], p[2])
+    a <- (0 - d[1]) / d[2]; z <- 1 - pnorm(a); lam <- dnorm(a) / z
+    m <- d[1] + d[2] * lam; s <- d[2] * sqrt(1 + a * lam - lam^2)
+    expect_equal(c(m, s), p, tolerance = 1e-4)
+  }
+  expect_equal(detrunc(7, 1), c(7, 1), tolerance = 1e-6)    # far from 0: no change
+})

@@ -34,9 +34,9 @@ test_that("pool keeps genes detected in >= 10% of cells", {
   expect_true(is.finite(f$ref_mu1))
 })
 
-test_that("q is the HE share among the cells where the gene is expressed", {
+test_that("q is the mean posterior of the high component among expressing bimodal cells", {
   d <- toy_percell(); f <- fit_percell(d$tpm, d$donor, d$type)
-  k <- classes_mixture(d$tpm[f$pool, ], f$ref_mu1)
   b <- f$cells$cell[f$cells$type == "A" & f$cells$bimodal]; g <- f$pool[1]
-  expect_equal(f$q["A", g], (sum(k[g, b] >= 3L) + 0.5) / (sum(k[g, b] > 0L) + 1))
+  ph <- vapply(b, function(cl) mixture_cell(d$tpm[f$pool, cl])$p_he[[g]], 1)
+  expect_equal(f$q["A", g], (sum(ph, na.rm = TRUE) + 0.5) / (sum(!is.na(ph)) + 1))
 })

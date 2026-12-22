@@ -2,7 +2,8 @@
 # A simulated cell of type t in donor d takes the mixture parameters and NE fraction of a real cell of
 # type t from the real donor that d is tied to. Each gene is NE with probability n[t, g] shifted per cell
 # so that the cell's NE fraction matches; otherwise HE with probability q[t, g] (bimodal cells), and its
-# log2 TPM is drawn from that component of the cell, truncated at log2(1) = 0. No gene-level parameter.
+# log2 TPM is drawn from that component of the cell, truncated at log2(1) = 0, with the component's normal
+# parameters chosen (detrunc) so that the truncated draws have the fitted mean and sd. No gene-level parameter.
 # Altered set (X cells only): its switching genes move to the other component of each X cell (on: to HE,
 # also from NE; off: HE to LE, NE stays NE); a gene already in the target class does not change.
 # Unimodal cells: on = upper half of the cell's component, off = lower half.
@@ -37,9 +38,10 @@ simulate_percell <- function(fit, n_donor, n_cell, switch = NULL, loss_shift = -
         c0 <- fit$cells[pick[sample.int(length(pick), 1)], ]
         ne <- stats::runif(ng) < stats::plogis(stats::qlogis(fit$n[t, genes]) + ne_shift(fit$n[t, genes], c0$nu))
         if (c0$bimodal) {
+          d1 <- detrunc(c0$mu1, c0$s1); d2 <- detrunc(c0$mu2, c0$s2)
           hi <- stats::runif(ng) < fit$q[t, genes]
-          v <- ifelse(hi, rtnorm(ng, c0$mu2, c0$s2, 0), rtnorm(ng, c0$mu1, c0$s1, 0))
-        } else { hi <- rep(FALSE, ng); v <- rtnorm(ng, c0$mu, c0$s, 0) }
+          v <- ifelse(hi, rtnorm(ng, d2[1], d2[2], 0), rtnorm(ng, d1[1], d1[2], 0))
+        } else { hi <- rep(FALSE, ng); du <- detrunc(c0$mu, c0$s); v <- rtnorm(ng, du[1], du[2], 0) }
         v[ne] <- NA
         out[[length(out) + 1]] <- list(name = sprintf("d%d_%s%03d", i, coh, j), donor = paste0("d", i), cohort = coh,
                                        type = t, par = c0, v = v, hi = hi & !ne)
@@ -57,11 +59,13 @@ simulate_percell <- function(fit, n_donor, n_cell, switch = NULL, loss_shift = -
     with_seed(seed + 2e6, for (j in which(is_x)) {
       b <- base[[j]]; p <- b$par; v <- m[idx, j]
       if (p$bimodal) {
+        d1 <- detrunc(p$mu1, p$s1); d2 <- detrunc(p$mu2, p$s2)
         on <- dir > 0 & !b$hi[idx]; off <- dir < 0 & b$hi[idx]
-        v[on] <- rtnorm(sum(on), p$mu2, p$s2, 0); v[off] <- rtnorm(sum(off), p$mu1, p$s1, 0)
+        v[on] <- rtnorm(sum(on), d2[1], d2[2], 0); v[off] <- rtnorm(sum(off), d1[1], d1[2], 0)
       } else {
+        du <- detrunc(p$mu, p$s)
         on <- dir > 0 & (is.na(v) | v <= p$mu); off <- dir < 0 & !is.na(v) & v > p$mu
-        v[on] <- rtnorm(sum(on), p$mu, p$s, max(p$mu, 0)); v[off] <- rtnorm(sum(off), p$mu, p$s, 0, max(p$mu, 1e-6))
+        v[on] <- rtnorm(sum(on), du[1], du[2], max(p$mu, 0)); v[off] <- rtnorm(sum(off), du[1], du[2], 0, max(p$mu, 1e-6))
       }
       m[idx, j] <- v
     })

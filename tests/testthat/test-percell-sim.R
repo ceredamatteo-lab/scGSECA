@@ -68,3 +68,11 @@ test_that("make_percell_case caps altered genes at 10% of the pool and records n
   expect_setequal(unique(cs$direction), c(-1, 1))
   expect_identical(names(cs$direction), cs$altered)
 })
+
+test_that("simulated components have the fitted (truncated) mean and sd", {
+  f <- toy_fit(2000); f$q[] <- 1e-3                                   # every expressed gene in the low component
+  f$cells$mu1 <- 0.8; f$cells$s1 <- 0.7; f$cells$bimodal <- TRUE; f$cells$nu <- .05; f$n[] <- .05
+  s <- simulate_percell(f, 2, 10, seed = 1)
+  x <- log2(s$tpm[s$tpm > 0])
+  expect_lt(abs(mean(x) - 0.8), 0.03); expect_lt(abs(sd(x) - 0.7), 0.03)
+})

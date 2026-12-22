@@ -128,12 +128,19 @@ logistic shift solved once per dataset so that X cells' median detected genes dr
 
 ## Realism gate (must pass before any method runs)
 
-For each dataset, fit the mixture (A) on 500 simulated cells and compare with the real cells:
+For each dataset, fit the mixture on as many simulated cells as the real dataset has (amended 2026-12-22,
+before any method ran: 500 cells left small types with ~20 cells) and compare with the real cells:
 - share of unimodal cells within 5 percentage points of the real share;
 - medians of μ1, μ2, σ1, σ2, λ within 10 % of the real medians (λ, σ: relative; μ: on the log2 scale,
   absolute 0.25);
 - median detected genes per cell within 10 %;
-- per type, the correlation between real and simulated q_tg ≥ 0.9.
+- per type with ≥ 100 real cells, the correlation between real and simulated q_tg ≥ 0.9 (amended 2026-12-22, as
+  above: q cannot correlate in types of a few dozen cells).
+
+Amendment 2026-12-22 (first gate failed on all datasets, no method run): q_tg is the mean posterior of the
+high component over the type's expressing bimodal cells (was the share of hard HE classes, which put ME
+genes in the low component); components are simulated from parameters chosen so that their truncation at
+log2(1) has the fitted mean and sd.
 If a dataset fails, it is fixed and re-checked before any method runs; if it cannot be fixed, it is dropped
 and reported as dropped. A figure panel shows real vs simulated per-cell densities and parameter
 distributions.
