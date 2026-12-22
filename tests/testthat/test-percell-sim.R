@@ -76,3 +76,14 @@ test_that("simulated components have the fitted (truncated) mean and sd", {
   x <- log2(s$tpm[s$tpm > 0])
   expect_lt(abs(mean(x) - 0.8), 0.03); expect_lt(abs(sd(x) - 0.7), 0.03)
 })
+
+test_that("gen_params gives generating parameters whose EM refit returns the fitted ones", {
+  par <- list(bimodal = TRUE, mu1 = 1.519, s1 = 0.914, mu2 = 5.236, s2 = 2.245, lambda = 0.301)
+  g <- gen_params(par, n = 6000, seed = 3)
+  ref <- t(sapply(1:10, function(i) {
+    set.seed(100 + i); hi <- runif(6000) > par$lambda
+    x <- ifelse(hi, rtnorm(6000, g$g_mu2, g$g_s2, 0), rtnorm(6000, g$g_mu1, g$g_s1, 0))
+    f <- best_em2(x, c(par$mu1, par$mu2)); c(f$mu[1], f$sigma[1], f$mu[2], f$sigma[2])
+  }))
+  expect_equal(unname(apply(ref, 2, median)), c(1.519, 0.914, 5.236, 2.245), tolerance = 0.03)
+})

@@ -12,6 +12,33 @@
 
 PERCELL_STUDIES <- c("null", "loss_null", "switch", "switch_loss")
 
+# Generating parameters of a bimodal cell: the fitted parameters come from EM on values truncated at 0, and
+# EM on a two-component mixture is itself biased (a wide high component takes the low component's upper
+# tail). So the parameters to simulate from are those whose EM refit returns the fitted ones: start from
+# the detruncated fit and correct by (fitted - refit), averaged over `reps` simulated cells, `iters` times.
+gen_params <- function(par, n, iters = 3, reps = 3, seed = 1) {
+  target <- c(par$mu1, par$s1, par$mu2, par$s2)
+  g <- c(detrunc(par$mu1, par$s1), detrunc(par$mu2, par$s2))
+  for (k in seq_len(iters)) {
+    est <- rowMeans(vapply(seq_len(reps), function(r) with_seed(seed + 1000 * k + r, {
+      hi <- stats::runif(n) > par$lambda
+      x <- ifelse(hi, rtnorm(n, g[3], g[4], 0), rtnorm(n, g[1], g[2], 0))
+      f <- best_em2(x, c(par$mu1, par$mu2)); c(f$mu[1], f$sigma[1], f$mu[2], f$sigma[2])
+    }), numeric(4)))
+    g <- g + (target - est); g[c(2, 4)] <- pmax(g[c(2, 4)], 0.05)
+  }
+  list(g_mu1 = g[1], g_s1 = g[2], g_mu2 = g[3], g_s2 = g[4])
+}
+
+# Normal parameters to draw a cell's components from: the calibrated ones when the fit has them.
+cell_components <- function(p) {
+  if (isTRUE(p$bimodal)) {
+    if (!is.null(p$g_mu1) && !is.na(p$g_mu1)) return(list(lo = c(p$g_mu1, p$g_s1), hi = c(p$g_mu2, p$g_s2)))
+    return(list(lo = detrunc(p$mu1, p$s1), hi = detrunc(p$mu2, p$s2)))
+  }
+  list(uni = detrunc(p$mu, p$s))
+}
+
 rtnorm <- function(n, mean, sd, lo = -Inf, hi = Inf) {
   a <- stats::pnorm(lo, mean, sd); b <- stats::pnorm(hi, mean, sd)
   stats::qnorm(a + (b - a) * stats::runif(n), mean, sd)
@@ -37,11 +64,12 @@ simulate_percell <- function(fit, n_donor, n_cell, switch = NULL, loss_shift = -
         t <- types[j]; pick <- which(fit$cells$donor == rd & fit$cells$type == t)
         c0 <- fit$cells[pick[sample.int(length(pick), 1)], ]
         ne <- stats::runif(ng) < stats::plogis(stats::qlogis(fit$n[t, genes]) + ne_shift(fit$n[t, genes], c0$nu))
+        cp <- cell_components(c0)
         if (c0$bimodal) {
-          d1 <- detrunc(c0$mu1, c0$s1); d2 <- detrunc(c0$mu2, c0$s2)
+          d1 <- cp$lo; d2 <- cp$hi
           hi <- stats::runif(ng) < fit$q[t, genes]
           v <- ifelse(hi, rtnorm(ng, d2[1], d2[2], 0), rtnorm(ng, d1[1], d1[2], 0))
-        } else { hi <- rep(FALSE, ng); du <- detrunc(c0$mu, c0$s); v <- rtnorm(ng, du[1], du[2], 0) }
+        } else { hi <- rep(FALSE, ng); du <- cp$uni; v <- rtnorm(ng, du[1], du[2], 0) }
         v[ne] <- NA
         out[[length(out) + 1]] <- list(name = sprintf("d%d_%s%03d", i, coh, j), donor = paste0("d", i), cohort = coh,
                                        type = t, par = c0, v = v, hi = hi & !ne)
@@ -58,12 +86,13 @@ simulate_percell <- function(fit, n_donor, n_cell, switch = NULL, loss_shift = -
     dir <- switch$dir[switch$genes]
     with_seed(seed + 2e6, for (j in which(is_x)) {
       b <- base[[j]]; p <- b$par; v <- m[idx, j]
+      cp <- cell_components(p)
       if (p$bimodal) {
-        d1 <- detrunc(p$mu1, p$s1); d2 <- detrunc(p$mu2, p$s2)
+        d1 <- cp$lo; d2 <- cp$hi
         on <- dir > 0 & !b$hi[idx]; off <- dir < 0 & b$hi[idx]
         v[on] <- rtnorm(sum(on), d2[1], d2[2], 0); v[off] <- rtnorm(sum(off), d1[1], d1[2], 0)
       } else {
-        du <- detrunc(p$mu, p$s)
+        du <- cp$uni
         on <- dir > 0 & (is.na(v) | v <= p$mu); off <- dir < 0 & !is.na(v) & v > p$mu
         v[on] <- rtnorm(sum(on), du[1], du[2], max(p$mu, 0)); v[off] <- rtnorm(sum(off), du[1], du[2], 0, max(p$mu, 1e-6))
       }
