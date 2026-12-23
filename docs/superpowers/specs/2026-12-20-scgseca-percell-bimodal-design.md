@@ -208,10 +208,34 @@ advantage FALSE.**
 | Power, equal detection (36 cases) | 0.619 | 0.607 | 0.512 |
 | Power, 20 % fewer genes in X (36 cases) | 0.542 | 0.622 | 0.516 |
 
-Paired by case, scGSECA minus UCell: +0.011 (SE 0.010; 7 wins, 23 ties, 6 losses) with equal detection,
--0.080 (SE 0.021; 4 wins, 15 ties, 17 losses) with detection loss. Direction is right in every detected set
+Paired by case, scGSECA minus UCell: +0.011 (SE 0.018 over 3 seeds; 7 wins, 23 ties, 6 losses) with equal detection,
+-0.080 (SE 0.030 over 3 seeds, negative in each; 4 wins, 15 ties, 17 losses) with detection loss. Direction is right in every detected set
 with equal detection; with detection loss it is wrong in every detected set at gamma = 0.1 (6 cases), and
 right in 99-100 % at gamma >= 0.25. Many grid cells sit at zero or full power, so the grid separates methods
 mainly at P = 25, gamma = 0.25 and P = 100, gamma = 0.1.
 
 Consequence, as pre-stated: the paper takes the modest framing. Figure: Scripts/figures/percell_figure.py.
+
+Corrections after the independent review (2026-12-23; the verdict is unchanged):
+
+- Standard errors. The 12 P x beta x gamma settings reuse the same 3 seeds, hence the same cells. The unit of
+  replication is the seed; the first version of this section gave SEs over 36 cases (0.010, 0.021). The error
+  bars of figure panel c show variation across settings and seeds, not sampling error.
+- Direction. The wrong sign at gamma = 0.1 with detection loss comes from the definition of `shift`: the mean
+  class counts not-expressed as 0 and no background is subtracted, so losing genes in X lowers the shift of
+  every set. In the reviewer's partial, approximate re-run (24 informative cases) unaltered sets had a median
+  shift of -0.30 under loss, and subtracting the median shift of all sets made the sign right in 22 of 22
+  detected sets at gamma = 0.1, P = 100. This is post hoc. UCell's sign was right in all its detected loss sets
+  there. Direction for UCell and AUCell was not recorded in the full run.
+- On and off sets (same partial re-run, exploratory): the overall tie hides different profiles. With equal
+  detection, P = 25, gamma = 0.25: scGSECA 0.34 on / 0.66 off, UCell 0.68 on / 0.23 off.
+- Model fit. In all 45 Lawlor cells checked, BIC preferred three components over two (median difference 207);
+  pancreas 73 %, GBM 53 %. Passing the realism gate shows that the simulator reproduces the two-component fit,
+  not that two components describe the cells best. Generating parameters were calibrated so that the same EM
+  refit returns the fitted values (gen_params, added 2026-12-22 before any method ran), so agreement on means
+  and SDs is partly by construction.
+- Validation reference (changed before any method ran): mixtools' fit is the best of six starts.
+- Achieved sizes. The loss is calibrated without a switch; with one, X loses 16-17 % of detected genes in the
+  cases re-run. "10 %" of a 25-gene set is 2 genes (8 %).
+- Room for the criterion. 23 of 36 equal-detection cases tie, so an average margin of 0.10 would have needed
+  about 0.28 in the other 13.

@@ -3,7 +3,7 @@
 # type t from the real donor that d is tied to. Each gene is NE with probability n[t, g] shifted per cell
 # so that the cell's NE fraction matches; otherwise HE with probability q[t, g] (bimodal cells), and its
 # log2 TPM is drawn from that component of the cell, truncated at log2(1) = 0, with the component's normal
-# parameters chosen (detrunc) so that the truncated draws have the fitted mean and sd. No gene-level parameter.
+# parameters calibrated (gen_params) so that an EM refit returns the fitted ones. No gene-level parameter.
 # Altered set (X cells only): its switching genes move to the other component of each X cell (on: to HE,
 # also from NE; off: HE to LE, NE stays NE); a gene already in the target class does not change.
 # Unimodal cells: on = upper half of the cell's component, off = lower half.

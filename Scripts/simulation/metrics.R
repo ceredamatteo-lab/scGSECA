@@ -63,6 +63,7 @@ percell_grid <- function() {
 # max(UCell, AUCell) >= 0.10 in every passing dataset, with at least two passing).
 percell_verdict <- function(r, realism_pass) {
   ok <- names(realism_pass)[realism_pass]
+  if (!length(ok)) return(list(calibrated = FALSE, calibration = NULL, margins = numeric(0), advantage = FALSE, datasets = ok))
   r <- r[r$dataset %in% ok, ]
   nul <- r[r$study %in% c("null", "loss_null") & r$method == "scgseca", ]
   cal <- stats::aggregate(fpr ~ dataset + study + P + n_donor + n_cell, nul, mean)
@@ -74,4 +75,17 @@ percell_verdict <- function(r, realism_pass) {
   }, numeric(1))
   list(calibrated = nrow(cal) > 0 && all(cal$fpr <= 0.075), calibration = cal, margins = margin,
        advantage = length(ok) >= 2 && all(margin >= 0.10), datasets = ok)
+}
+
+# scGSECA minus UCell power, paired by case, per switch study. Cases with the same seed share their cells,
+# so the seed is the unit of replication: the SE is taken over seed means.
+paired_by_seed <- function(r) {
+  keys <- c("P", "beta", "gamma", "seed")
+  do.call(rbind, lapply(unique(r$study[startsWith(r$study, "switch")]), function(st) {
+    z <- r[r$study == st, ]
+    m <- merge(z[z$method == "scgseca", c(keys, "power")], z[z$method == "ucell_set", c(keys, "power")], by = keys)
+    d <- m$power.x - m$power.y; b <- tapply(d, m$seed, mean)
+    data.frame(study = st, mean = mean(b), se = stats::sd(b) / sqrt(length(b)), seeds = length(b),
+               wins = sum(d > 0), ties = sum(d == 0), losses = sum(d < 0))
+  }))
 }

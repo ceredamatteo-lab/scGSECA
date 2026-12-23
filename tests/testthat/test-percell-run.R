@@ -33,3 +33,21 @@ test_that("the verdict needs two realism-passing datasets", {
   r$power[r$dataset == "b" & r$method == "scgseca"] <- 0.45
   expect_false(percell_verdict(r, realism_pass = c(a = TRUE, b = TRUE, c = TRUE))$advantage)
 })
+
+test_that("the verdict is FALSE, not an error, when no dataset passes the realism gate", {
+  r <- expand.grid(dataset = "a", study = c("null", "switch"), method = c("scgseca", "ucell_set", "aucell_set"),
+                   stringsAsFactors = FALSE)
+  r$P <- 25; r$n_donor <- 6; r$n_cell <- 30; r$fpr <- 0.05; r$power <- 0.5
+  v <- percell_verdict(r, realism_pass = c(a = FALSE))
+  expect_false(v$calibrated); expect_false(v$advantage)
+})
+
+test_that("paired_by_seed compares methods case by case with the SE over seeds", {
+  r <- expand.grid(study = "switch", P = c(25, 100), beta = .05, gamma = .1, seed = 1:3,
+                   method = c("scgseca", "ucell_set"), stringsAsFactors = FALSE)
+  d <- c(.1, .3, 0, 0, -.1, -.1)                       # seed means .2, 0, -.1
+  r$power <- c(.5 + d, rep(.5, 6))
+  p <- paired_by_seed(r[sample(nrow(r)), ])
+  expect_equal(p$mean, mean(c(.2, 0, -.1))); expect_equal(p$se, sd(c(.2, 0, -.1)) / sqrt(3))
+  expect_equal(c(p$wins, p$ties, p$losses, p$seeds), c(2, 2, 2, 3))
+})

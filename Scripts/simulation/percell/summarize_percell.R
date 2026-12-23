@@ -12,6 +12,8 @@ md <- function(df) paste(c(paste("|", paste(names(df), collapse = " | "), "|"), 
 nul <- stats::aggregate(fpr ~ dataset + study + method, r[r$study %in% c("null", "loss_null"), ], mean)
 pw <- stats::aggregate(cbind(power, f1) ~ dataset + study + gamma + method, r[startsWith(r$study, "switch"), ], mean)
 dir <- stats::aggregate(direction ~ dataset + study, r[r$method == "scgseca" & startsWith(r$study, "switch"), ], mean)
+prs <- do.call(rbind, lapply(names(pass)[pass], function(d) cbind(dataset = d, paired_by_seed(r[r$dataset == d, ]))))
+prs$mean <- round(prs$mean, 4); prs$se <- round(prs$se, 4)
 lines <- c("# scGSECA per-cell bimodal study — summary", "",
   sprintf("Rows: %d; datasets: %s; realism gate passed: %s.", nrow(r), paste(sort(unique(r$dataset)), collapse = ", "),
           paste(names(pass)[pass], collapse = ", ")), "", "## Pre-stated verdict", "",
@@ -20,6 +22,7 @@ lines <- c("# scGSECA per-cell bimodal study — summary", "",
   sprintf("2. Power advantage (switch study, margin over max(UCell, AUCell) >= 0.10 in every passing dataset, at least two): **%s** (margins: %s).",
           if (v$advantage) "may be claimed" else "may not be claimed", paste(sprintf("%s %+.3f", names(v$margins), v$margins), collapse = ", ")),
   "", "## Type I error", "", md(nul), "", "## Power and F1 by switching share gamma", "", md(pw), "",
+  "## scGSECA minus UCell power, paired by case (SE over seeds)", "", md(prs), "",
   "## Direction (scGSECA)", "", md(dir))
 writeLines(lines, args[3])
 cat(sprintf("calibrated %s | advantage %s\n", v$calibrated, v$advantage))
