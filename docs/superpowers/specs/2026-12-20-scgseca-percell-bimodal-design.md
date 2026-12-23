@@ -190,3 +190,28 @@ missing; realism thresholds; ≥ 2 datasets for the claim.
 
 File layout (follow Scripts/simulation/ and Scripts/R/), EM implementation details (initialisation from
 quantiles, convergence tolerance), parallelism, caching of real-cell fits.
+
+## Results (2026-12-23)
+
+Realism gate: Lawlor passed on every criterion. Pancreas and GBM failed and were dropped; in both, the
+two-component split is unstable (a cell simulated from its own parameters refits both means within 0.25 in
+44 % and 56 % of cells, against 100 % in Lawlor). One passing dataset cannot support the advantage claim,
+whatever it shows. fry was not run.
+
+Lawlor: 192 cases x 3 methods = 576 rows, no duplicates, no missing type I error. Verdict: **calibrated TRUE,
+advantage FALSE.**
+
+| | scGSECA (mixture) | UCell | AUCell |
+|---|---|---|---|
+| Type I error, equal detection | 0.041 (max grid cell 0.048) | 0.040 | 0.042 |
+| Type I error, 20 % fewer genes in X | 0.049 (max 0.053) | 0.041 | 0.042 |
+| Power, equal detection (36 cases) | 0.619 | 0.607 | 0.512 |
+| Power, 20 % fewer genes in X (36 cases) | 0.542 | 0.622 | 0.516 |
+
+Paired by case, scGSECA minus UCell: +0.011 (SE 0.010; 7 wins, 23 ties, 6 losses) with equal detection,
+-0.080 (SE 0.021; 4 wins, 15 ties, 17 losses) with detection loss. Direction is right in every detected set
+with equal detection; with detection loss it is wrong in every detected set at gamma = 0.1 (6 cases), and
+right in 99-100 % at gamma >= 0.25. Many grid cells sit at zero or full power, so the grid separates methods
+mainly at P = 25, gamma = 0.25 and P = 100, gamma = 0.1.
+
+Consequence, as pre-stated: the paper takes the modest framing. Figure: Scripts/figures/percell_figure.py.
